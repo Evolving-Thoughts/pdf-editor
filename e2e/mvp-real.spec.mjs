@@ -27,7 +27,7 @@ const listen = (page) => collectErrors(page, errors)
 listen(p)
 const url = baseURL ?? 'http://127.0.0.1:5234'
 const btn = (name) => p.getByRole('button', { name, exact: true })
-async function open(bytes, name) {
+async function open(bytes, name, xfaAnswer) {
   if (bytes.length > 50 * 1024 * 1024) {
     // Playwright forbids >50 MiB inline payloads; exercise an actual local file.
     const file = join(out, name)
@@ -42,6 +42,7 @@ async function open(bytes, name) {
         buffer: Buffer.from(bytes),
       })
   }
+  if (xfaAnswer) await btn(xfaAnswer).click()
   await p
     .getByText(
       new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' · '),
@@ -91,14 +92,15 @@ try {
       fixture.sha256,
       'Pinned real fixture; run npm run fixtures:real first',
     )
-    await open(source, fixture.file)
-    if (fixture.file !== 'dod_character.pdf') {
+    const xfa = fixture.file !== 'dod_character.pdf'
+    await open(source, fixture.file, xfa && 'Unverändert öffnen')
+    if (xfa) {
       // The public German form is permission-encrypted with an empty password
       // AND has XFA. Do not call upstream getForm(): that would strip XFA in the checker.
       assert.equal(await p.locator('.password-dialog').count(), 0)
       await p
         .getByText(
-          /Nicht unterstützte Formularfelder bleiben unverändert: XFA-Formular/,
+          /Die Felder dieses Formulars lassen sich so nicht ausfüllen \(XFA-Formular\)/,
         )
         .waitFor()
       assert.equal(
@@ -119,6 +121,23 @@ try {
       console.log(
         `PASS real ${fixture.file}: XFA limitation disclosed; pages/XFA retained on unchanged export`,
       )
+      // The other answer: the fields can be filled in. A context of its own, so no draft or open tab plays a part.
+      const kept = p, own = await browser.newContext({ viewport: { width: 1280, height: 1100 }, acceptDownloads: true })
+      p = await own.newPage()
+      listen(p)
+      await p.goto(url)
+      await open(source, fixture.file, 'Felder ausfüllen')
+      const native = p.locator('.pages input[type=text]:not([readonly]), .pages textarea:not([readonly])').first()
+      await native.waitFor()
+      await native.fill('7')
+      await native.press('Tab')
+      const filled = await exportTo(`${fixture.file}-filled.pdf`)
+      assert.equal(filled.getPageCount(), output.getPageCount())
+      assert.equal(filled.catalog.lookupMaybe(PDFName.of('AcroForm'), PDFDict)?.has(PDFName.of('XFA')), false)
+      assert.ok(filled.getForm().getFields().some(field => field.getText?.() === '7'))
+      await own.close()
+      p = kept
+      console.log(`PASS real ${fixture.file}: native fields filled in without the XFA`)
       continue
     }
     const before = await PDFDocument.load(source, { updateMetadata: false })

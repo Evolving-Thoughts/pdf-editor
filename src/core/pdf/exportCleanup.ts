@@ -6,7 +6,7 @@ import {
   concatTransformationMatrix, drawObject, PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRef, PDFStream,
   popGraphicsState, pushGraphicsState, type PDFPage,
 } from 'pdf-lib'
-import { carriesXfa, updateFormAppearances } from './acroForm'
+import { carriesXfa, INVISIBLE, updateFormAppearances } from './acroForm'
 import { XFA_UNSUPPORTED } from '../pages'
 import { MessageError, msg } from '../../i18n'
 import { dropUnreachableObjects } from './optimizePdf'
@@ -14,9 +14,6 @@ import { scrubReferences } from '../redaction/removeAnnotations'
 import { stripObjects } from '../redaction/removeStructure'
 
 const key = PDFName.of
-/** Widget flags that keep a field off the page: Hidden (2) and NoView (32). Such a field leaves no trace. */
-const INVISIBLE = 2 | 32
-
 interface ReducedForms { bytes: Uint8Array; fields: number }
 
 /** A list of numbers, each of which may be written as an indirect object (Codex review 4). */
@@ -67,6 +64,21 @@ function placement(doc: PDFDocument, stream: PDFStream, rect: number[]): number[
   return [sx, 0, 0, sy, x1 - minX * sx, y1 - minY * sy]
 }
 
+/** A field on a layer stays on it: its picture shows and hides with the layer instead of becoming plain page content. */
+function onLayer(doc: PDFDocument, widget: PDFDict, appearance: { ref: PDFRef; stream: PDFStream }): PDFRef {
+  const layer = widget.get(key('OC'))
+  if (!layer) return appearance.ref
+  const box = appearance.stream.dict.get(key('BBox'))!, matrix = appearance.stream.dict.get(key('Matrix'))
+  // The outer form shares the inner one's space; the matrix is applied once, by the inner form.
+  const [a, b, c, d, e, f] = matrix === undefined ? [1, 0, 0, 1, 0, 0] : numbers(doc, matrix, 6)!
+  const [x1, y1, x2, y2] = numbers(doc, box, 4)!
+  const xs = [x1, x2].flatMap(x => [y1, y2].map(y => a * x + c * y + e)), ys = [x1, x2].flatMap(x => [y1, y2].map(y => b * x + d * y + f))
+  return doc.context.register(doc.context.formXObject([drawObject('Field')], {
+    BBox: doc.context.obj([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]),
+    Resources: doc.context.obj({ XObject: { Field: appearance.ref } }), OC: layer,
+  }))
+}
+
 function widgetsOf(doc: PDFDocument, page: PDFPage): { ref: PDFRef | undefined; dict: PDFDict }[] {
   const annots = page.node.Annots()
   if (!annots) return []
@@ -86,7 +98,7 @@ export async function reduceForms(bytes: Uint8Array): Promise<ReducedForms> {
   if (!hasForm && !pages.some(page => widgetsOf(doc, page).length)) return { bytes, fields: 0 }
   const fields = hasForm ? doc.getForm().getFields().length : 0
   // Fields without an appearance (or with values the export entered) get one first, the same way the export draws them.
-  if (fields) await updateFormAppearances(doc)
+  if (fields) await updateFormAppearances(doc, 'missing')
   // What goes: every widget and every field. A tagged file still points at them from its structure tree (Gemini review 11).
   const gone = new Set<PDFRef>(hasForm ? doc.getForm().acroForm.getAllFields().map(([, ref]) => ref) : [])
   for (const page of pages) {
@@ -99,7 +111,7 @@ export async function reduceForms(bytes: Uint8Array): Promise<ReducedForms> {
       if (appearance && !rect) throw notDrawable()
       const matrix = appearance && rect ? placement(doc, appearance.stream, rect) : null
       if (appearance && matrix) {
-        const name = page.node.newXObject('Field', appearance.ref)
+        const name = page.node.newXObject('Field', onLayer(doc, dict, appearance))
         page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...(matrix as [number, number, number, number, number, number])), drawObject(name), popGraphicsState())
       }
       if (ref) { gone.add(ref); page.node.removeAnnot(ref) }

@@ -1,30 +1,18 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { LeftoverSession } from '../core/vault/leftovers'
-import { browserLegacyPorts } from '../core/vault/legacy'
-import { browserPasskey, prfSupport } from '../core/vault/passkey'
-import { broadcastVaultSignal, keepStorage, VaultSession } from '../core/vault/vault'
-import { openVaultDb } from '../core/vault/vaultDb'
-import { exposeSavedDrafts } from './devHooks'
+import type { LeftoverSession } from '../core/vault/leftovers'
+import { prfSupport } from '../core/vault/passkey'
+import type { VaultSession } from '../core/vault/vault'
 
 /** What the vault dialog is asked for: set up a vault, or open the existing one. */
 type VaultAsk = { purpose: 'setup' | 'unlock'; resolve: (open: boolean) => void }
 
 /** The vault of this tab (T39.1), the old unencrypted data, and the dialog that sets up or unlocks. */
-export function useVault() {
-  const [vault] = useState(() => new VaultSession({ open: () => openVaultDb(), passkey: browserPasskey('PDF-Editor'), signal: broadcastVaultSignal(), keepStorage }))
-  const [leftovers] = useState(() => new LeftoverSession(browserLegacyPorts()))
+export function useVault({ vault, leftovers }: { vault: VaultSession; leftovers: LeftoverSession }) {
   useSyncExternalStore(vault.subscribe, vault.getVersion)
   useSyncExternalStore(leftovers.subscribe, leftovers.getVersion)
   /** False only where the browser says it cannot derive a key from a passkey: then the password is the way. */
   const [passkeyKey, setPasskeyKey] = useState<boolean | undefined>(undefined)
-  useEffect(() => {
-    void vault.start()
-    void leftovers.check()
-    void prfSupport().then(setPasskeyKey)
-    const stopHook = exposeSavedDrafts(vault)
-    const stop = vault.connect()
-    return () => { stop(); stopHook() }
-  }, [vault, leftovers])
+  useEffect(() => { void prfSupport().then(setPasskeyKey) }, [])
 
   // Opened: old unencrypted data moves in, once per opening (a failed entry is named, not tried again and again).
   const movedFor = useRef<string | null>(null)
@@ -53,5 +41,8 @@ export function useVault() {
     })
   }, [vault])
 
-  return { vault, leftovers, ask, requestVault, passkeyKey }
+  /** Closes the dialog as if cancelled. */
+  const cancelVaultAsk = useCallback(() => pending.current?.resolve(false), [])
+
+  return { vault, leftovers, ask, requestVault, cancelVaultAsk, passkeyKey }
 }

@@ -23,6 +23,7 @@ const BURNED: Record<BurnedKind, [string, string]> = {
 }
 
 const LABELS: Record<StructureKind, string> = {
+  hiddenLayers: 'Ausgeblendete Ebenen',
   signature: 'Digitale Signatur',
   activeContent: 'Eingebaute Abläufe',
   attachments: 'Angehängte Dateien',
@@ -34,6 +35,7 @@ const LABELS: Record<StructureKind, string> = {
 
 /** What each structure is, technically and in a few words: shown under „Mehr dazu“. */
 const ABOUT: Record<StructureKind, string> = {
+  hiddenLayers: 'Ebenen (Optional Content), die auf dem Bildschirm, beim Drucken oder beim Öffnen ausgeschaltet sein können. Viele Programme können sie wieder einschalten.',
   signature: 'Eine digitale Signatur ist ein Echtheitssiegel in der Datei. Es bestätigt, dass seit der Signatur nichts geändert wurde, und wird durch jede Änderung ungültig. Sichtbare Unterschriften auf der Seite bleiben.',
   activeContent: 'Eingebaute Abläufe sind kleine Programme in der PDF (JavaScript, Start- und Medienaktionen), etwa Knöpfe, die rechnen oder etwas abschicken. Der Editor führt sie nie aus.',
   attachments: 'In einer PDF können andere Dateien stecken, etwa eine Tabelle oder ein Bild (eingebettete Dateien).',
@@ -51,10 +53,12 @@ export const exportingCore = {
   'export.unavailable': 'Der Export ist gerade nicht verfügbar.',
   'export.redactionsPending': 'Vorgemerkte Schwärzungen zuerst anwenden oder verwerfen; sie sind noch nicht sicher entfernt.',
   'export.changedSinceCheck': 'Der Stand hat sich seit der Prüfung geändert. Bitte den Export neu öffnen.',
+  'export.printFailed': 'Der Browser hat den Druckdialog nicht geöffnet. Lade die PDF herunter und drucke sie aus einem anderen Programm.',
   'export.changedDuring': 'Das Dokument hat sich während des Exports geändert. Bitte erneut exportieren.',
   'export.fieldUnsupported': (name: string) => `Das Formularfeld „${name}“ wird noch nicht unterstützt.`,
   'export.fieldNotDrawn': 'Ein Formularfeld lässt sich nicht als fester Seiteninhalt zeichnen, seine Lage in der Datei ist nicht lesbar. „Formulare reduzieren“ ausschalten, dann bleiben die Felder ausfüllbar; deine Änderungen bleiben erhalten.',
-  'export.fieldFont': 'Ein Formularwert kann mit der unterstützten PDF-Standardschrift nicht dargestellt werden. Bitte Sonderzeichen prüfen; deine Änderungen bleiben erhalten.',
+  'export.fieldCharacters': (field: string, characters: string) => `Das Formularfeld „${field}“ enthält Zeichen, für die keine Schrift der App eine Form hat: ${characters}. Bitte dort ändern; deine Änderungen bleiben erhalten.`,
+  'export.fieldNotShown': (field: string) => `Der Wert im Formularfeld „${field}“ lässt sich nicht darstellen. Bitte dort ändern; deine Änderungen bleiben erhalten.`,
   'export.formSource': 'Formular-Quelldaten fehlen.',
   /** Named among the form fields the app cannot fill. */
   'export.xfaForm': 'XFA-Formular',
@@ -82,6 +86,7 @@ export const exportingCore = {
   'export.check.activeDropped': 'Eingebaute Abläufe, etwa Knöpfe, die rechnen oder etwas abschicken, fallen weg, weil sich Seiten geändert haben.',
   'export.check.activeKept': 'Eingebaute Abläufe (JavaScript): bleiben in der Datei. Der Editor führt sie nicht aus.',
   'export.check.outlineKeptWhere': 'Lesezeichen: bleiben erhalten, soweit ihre Zielseiten im Dokument bleiben.',
+  'export.check.hiddenLayers': 'Diese PDF kann ausgeblendete Ebenen enthalten, die du hier nicht siehst. Geschwärzt ist auch dort nur, was unter deinen Bereichen liegt; der Rest steht weiter in der Datei und kann beim Drucken oder in anderen Programmen erscheinen.',
   'export.check.outlineLost': 'Lesezeichen gehen verloren, weil sich Seiten geändert haben.',
   'export.check.outlineKept': 'Lesezeichen: bleiben erhalten.',
   'export.check.tagsLost': 'Die Vorlesehilfe für Screenreader geht verloren, weil sich Seiten geändert haben.',
@@ -162,6 +167,9 @@ export const exportingCore = {
   'export.plan.raster': (pages: readonly number[], reason: RedactionText) => pages.length === 1
     ? `Seite ${numbers(pages)} wird zum Bild: ${sayRedaction(reason)} Text auf dieser Seite ist danach nicht mehr markier- oder durchsuchbar.`
     : `Seiten ${numbers(pages)} werden zum Bild: ${sayRedaction(reason)} Text auf diesen Seiten ist danach nicht mehr markier- oder durchsuchbar.`,
+  'export.plan.rasterFields': (pages: readonly number[]) => pages.length === 1
+    ? `Formularfelder auf Seite ${numbers(pages)} lassen sich danach nicht mehr ausfüllen.`
+    : `Formularfelder auf den Seiten ${numbers(pages)} lassen sich danach nicht mehr ausfüllen.`,
   'export.summary.pages': (count: number) => count === 1 ? '1 Seite geschwärzt' : `${count} Seiten geschwärzt`,
   'export.summary.burned': (count: number) => count === 1 ? '1 Ergänzung fest in die Seite übernommen' : `${count} Ergänzungen fest in die Seite übernommen`,
   'export.page': (number: number) => `Seite ${number}`,

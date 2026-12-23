@@ -73,10 +73,12 @@ export function WaysPopover({ style, title, tighten, push, onTighten, onPush, on
 
 /** A character the paragraph's typeface has nowhere in the document: the honest
  * reason, and a plain stand-in as a one-click suggestion when the font has one. */
-export function SubstitutePopover({ style, chars, suggestion, onApply, onBack }: {
+export function SubstitutePopover({ style, chars, suggestion, onApply, onTextbox, onBack }: {
   style: CSSProperties; chars: readonly string[]
   suggestion: { text: string; swaps: { from: string; to: string; count: number }[] } | null
   onApply: () => void
+  /** The text as a textbox over the paragraph, whose typeface has the character. */
+  onTextbox: () => void
   /** Escape: back to the text. */
   onBack: () => void
 }) {
@@ -89,6 +91,9 @@ export function SubstitutePopover({ style, chars, suggestion, onApply, onBack }:
       <b>{t.sourceText.substitute.swaps(suggestion.swaps)}</b>
       <small>{t.sourceText.substitute.places(places)} {wordHelp(sourceWording().undo, wording)}</small>
     </button>}
+    <button type="button" className="source-way" onClick={onTextbox}>
+      <b>{t.sourceText.ways.textbox}</b><small>{t.sourceText.ways.textboxText}</small><em>{t.sourceText.ways.textboxNote}</em>
+    </button>
   </div>
 }
 

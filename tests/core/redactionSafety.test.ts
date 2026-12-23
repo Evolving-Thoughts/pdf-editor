@@ -27,6 +27,7 @@ test.each([
   ['a sound annotation', (doc: PDFDocument, page: PDFDocument['catalog']) => page.set(PDFName.of('Annots'), doc.context.obj([{ Type: 'Annot', Subtype: 'Sound', Rect: [0, 0, 10, 10], Sound: doc.context.register(doc.context.stream(SECRET, { Type: 'Sound', R: 8000 })) }]))],
   ['a movie annotation', (doc: PDFDocument, page: PDFDocument['catalog']) => page.set(PDFName.of('Annots'), doc.context.obj([{ Type: 'Annot', Subtype: 'Movie', Rect: [0, 0, 10, 10], Movie: { F: PDFString.of(SECRET) } }]))],
   ['a 3D annotation', (doc: PDFDocument, page: PDFDocument['catalog']) => page.set(PDFName.of('Annots'), doc.context.obj([{ Type: 'Annot', Subtype: '3D', Rect: [0, 0, 10, 10], '3DD': doc.context.register(doc.context.stream(SECRET, { Type: '3D', Subtype: 'U3D' })) }]))],
+  ['the name of a link (/NM)', (doc: PDFDocument, page: PDFDocument['catalog']) => page.set(PDFName.of('Annots'), doc.context.obj([{ Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 10, 10], NM: PDFString.of(SECRET) }]))],
 ])('the secure composition leaves out %s', async (_name, add) => {
   const doc = await PDFDocument.create(), page = doc.addPage([300, 300])
   add(doc, page.node)

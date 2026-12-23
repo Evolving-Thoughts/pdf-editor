@@ -175,6 +175,7 @@ export const pagesCore: typeof De = {
   'pages.draftImageMissing': 'Image data is missing from the saved state.',
   'pages.draftSourceMissing': 'The source data of a page is missing from the saved state.',
   'pages.draftPdfMissing': 'The PDF file is missing from the saved state.',
+  'pages.draftKept': 'The entry stays in Recent PDFs.',
   'pages.draftTooNew': 'This state was saved by a newer version. Please reload the page.',
 
   // Scanning (core/scan/*, T39.10)

@@ -48,6 +48,7 @@ export function ExportDialog({
   pageCount,
   onDeliver,
   canShare = false,
+  canPrint = false,
 }: {
   /** The opened file's name; the export is named after it. */
   originalName: string
@@ -85,6 +86,8 @@ export function ExportDialog({
   pageCount: number
   /** The browser can share PDF files: „Teilen …“ stands next to „PDF herunterladen“. */
   canShare?: boolean
+  /** The browser can print a PDF from the page: „Drucken …“ stands there too. */
+  canPrint?: boolean
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const operation = useRef<AbortController | null>(null)
@@ -236,11 +239,11 @@ export function ExportDialog({
       blocked: checkPending,
       way,
       refusal: (step.kind === 'settings' && pictures && chosenPages === null ? t.exporting.images.invalid : null)
-        ?? (step.kind === 'settings' && !pictures && sizeMode === 'target' && !plain && targetBytes === null ? t.exporting.more.target.invalid : null) ?? passwordProblem(),
+        ?? (step.kind === 'settings' && !pictures && sizeMode === 'target' && !plain && targetBytes === null ? t.exporting.more.target.invalid : null) ?? (way === 'print' ? null : passwordProblem()),
     })
     if (!decision || operation.current) return
     if ('refuse' in decision) { send({ type: 'refuse', problem: decision.refuse }); return }
-    const progressText = way === 'share' ? t.exporting.share.opening : saving
+    const progressText = way === 'share' ? t.exporting.share.opening : way === 'print' ? t.exporting.print.opening : saving
     if (decision.start === 'save') {
       if (step.kind !== 'prepared' || !output) return
       const file = step.result
@@ -308,11 +311,11 @@ export function ExportDialog({
         <div className="export-done" data-change={change}>
           <ExportSeal change={change} />
           <div role="status">
-            <h2 id="export-title">{t.exporting.done.title}<span className="export-done-name">{step.name}</span></h2>
-            <p className="export-core">{difference(change, originalName)}</p>
+            <h2 id="export-title">{step.way === 'print' ? t.exporting.print.done : <>{t.exporting.done.title}<span className="export-done-name">{step.name}</span></>}</h2>
+            <p className="export-core">{step.way === 'print' ? t.exporting.print.after : difference(change, originalName)}</p>
           </div>
           {report?.navigationDropped && <p className="export-detail export-done-navigation">{t.exporting.done.navigation(report.navigationDropped.outline, report.navigationDropped.links)}</p>}
-          <p className="export-detail export-done-file"><Icon name="file" size={16} /><span>{t.exporting.done.where(protect && !pictures, step.way === 'share')}</span></p>
+          {step.way !== 'print' && <p className="export-detail export-done-file"><Icon name="file" size={16} /><span>{t.exporting.done.where(protect && !pictures, step.way === 'share')}</span></p>}
           <div className="password-actions">
             <button ref={doneRef} type="button" className="export-primary" onClick={close}>{t.exporting.done.close}</button>
           </div>
@@ -685,6 +688,16 @@ export function ExportDialog({
               onClick={() => start('share')}
             >
               <Icon name="share" size={18} />{t.exporting.share.button}
+            </button>
+          )}
+          {canPrint && (prepared || (sizeMode === 'none' && !pictures)) && (
+            <button
+              type="button"
+              className="export-share"
+              disabled={busy || (!prepared && checkPending)}
+              onClick={() => start('print')}
+            >
+              <Icon name="print" size={18} />{t.exporting.print.button}
             </button>
           )}
         </div>

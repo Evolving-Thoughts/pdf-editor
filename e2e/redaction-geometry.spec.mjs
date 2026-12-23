@@ -30,6 +30,16 @@ try {
   },{data:Array.from(bytes),expected})
   assert.deepEqual(result.plan,{kind:'raster',pageId:result.newPage.id,reason:'pattern-or-shading'});assert.deepEqual(result.size,expected);assert.deepEqual(result.pixel,[0,0,0,255]);assert.equal(result.texts[0],'');assert.ok(result.texts[1].includes('PUBLIC-UNCHANGED'));assert.equal(result.newPage.rotation,0);assert.equal(result.newPage.unit,1);const baselines={0:[60,660],90:[660,540],180:[540,340],270:[340,60]};assert.ok(Math.abs(result.suggestion.x-baselines[rotation][0])<.01);assert.ok(Math.abs(result.suggestion.y-baselines[rotation][1])<.01);assert.ok(Math.abs(result.suggestion.fontSize-40)<.01);assert.ok(Math.abs((result.suggestion.rotation+360)%360-rotation)<.01)
  }
+ // A logo two pages draw, under an area on a page that becomes an image: the other page becomes one too, in the browser's own page images.
+ const shared=await PDFDocument.create(),first=shared.addPage([400,600]),second=shared.addPage([400,600]);whiteShadingFirst(shared,first)
+ const logo=await shared.embedPng(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64'))
+ for(const p of [first,second]) p.drawImage(logo,{x:50,y:500,width:60,height:60});second.drawText('SEITE-ZWEI',{x:80,y:350,size:20})
+ const follow=await page.evaluate(async data=>{
+  const {inspectPages}=await import('/src/core/pdf/pageOperations.ts'),{prepareRedaction}=await import('/src/core/pdf/redactDocument.ts'),{browserRedactionEnv}=await import('/src/core/pdf/redactionEnv.ts');const original=new Uint8Array(data),pages=await inspectPages(original,'logo'),mark=(id,x,y)=>({id,pageId:pages[0].id,x,y,width:40,height:40,fill:'black'})
+  const {loadPdf}=await import('/src/core/pdf/loadPdf.ts'),run=async redactions=>{const p=await prepareRedaction(original,{pages,pageSources:[],overlays:[],redactions},browserRedactionEnv()),pdf=await loadPdf('r',new Uint8Array(p.source.bytes)),canvas=document.createElement('canvas');await pdf.renderPage(2,canvas,1);const px=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;let ink=0;for(let i=0;i<px.length;i+=4)if(px[i]<250||px[i+1]<250||px[i+2]<250)ink++;await pdf.destroy();return {reasons:p.plans.map(q=>q.reason??q.kind),ink}}
+  return {touched:await run([mark('a',60,510),mark('b',200,200)]),beside:await run([mark('b',200,200)])}
+ },Array.from(await shared.save()))
+ assert.deepEqual(follow.touched.reasons,['pattern-or-shading','shared-object']);assert.ok(follow.touched.ink>500,'the second page still shows its text and logo');assert.deepEqual(follow.beside.reasons,['pattern-or-shading'])
  // Unsupported resource syntax must fail before publishing a command, not after replacing pages.
  // Since T26.4b inline images are read; one naming a missing colour space still cannot be checked.
  const unsupported=await PDFDocument.create();unsupported.addPage([400,600]);const other=unsupported.addPage([400,600]);other.node.set(PDFName.of('Contents'),unsupported.context.register(unsupported.context.flateStream('BI /W 1 /H 1 /BPC 8 /CS /Missing ID abc EI')))

@@ -10,7 +10,7 @@ import { ResidueError, type PreparedRedaction } from './pdf/redactDocument'
 import { carryLabel } from './groupEdit'
 import { carried, groupStep, type CarryTarget } from './objectGeometry'
 import { redactionImpact, redactionImpactLines, redactionPlanLines } from './redactionImpact'
-import { IDLE, publishable, redactionRun, type RedactionRun, type RedactionRunEvent, type RedactionStep } from './redactionRun'
+import { IDLE, publishable, redactionRun, type RedactionRun, type RedactionRunEvent, type RedactionStep, type HintChoice } from './redactionRun'
 import { APPLY_REDACTION, applyRedactionResult, moveRedaction, replaceRedactions, type Redaction } from './redactions'
 import type { LoadPageText, PageText } from './textCache'
 import { coverLines, markCoverage, snapMark, type Cover, type Cut } from './textCover'
@@ -197,7 +197,7 @@ export class PendingRedactions {
     this.cache = {
       marks, phase, area, run,
       cut: { count: cuts.length, kind: cuts.every(cut => cut === 'word') ? 'word' : 'line' },
-      plan: ready ? redactionPlanLines(ready.plans, (state.pages ?? []).map(page => page.id)) : [],
+      plan: ready ? redactionPlanLines(ready.plans, (state.pages ?? []).map(page => page.id), new Set(ready.withFields)) : [],
       impact: ready && marks.length ? redactionImpactLines(redactionImpact({ ...state, redactions: ready.marks ?? state.redactions }, new Set(ready.burned))) : [],
       notice: phase.kind === 'repaired' && phase.marks === marks ? repairSentence(phase.grown) : undefined,
     }
@@ -305,6 +305,9 @@ export class PendingRedactions {
     this.setPhase({ kind: 'confirming', run: IDLE })
     this.startDryRun()
   }
+
+  /** What happens to hints that repeat a redacted word; the ready dry run holds both files. */
+  chooseHints(choice: HintChoice): void { this.send({ type: 'hints', choice }) }
 
   /** „Jetzt endgültig schwärzen“: uses the ready dry run of this state and the measurement of this state (waiting for it
    *  if it still runs, never measuring again), and counts the areas that cut text per page. */

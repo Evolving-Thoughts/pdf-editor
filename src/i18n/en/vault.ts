@@ -45,6 +45,7 @@ export const vault: Dict['vault'] = {
   setUp: 'Set up the vault',
   lockedNote: 'Recent PDFs are stored encrypted in the vault.',
   unlock: 'Unlock',
+  short: 'Vault',
   openNote: 'Encrypted in this browser.',
   lineNone: 'Not saved – without a vault the app remembers nothing',
   lineLocked: 'Not saved – the vault is locked',

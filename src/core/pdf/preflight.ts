@@ -5,12 +5,14 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRef, PDFStream, 
 import { isField, isTextbox, type Overlay, type Textbox } from '../model'
 import { embedOverlayFont, unsupportedCharacters } from './exportPdf'
 import { keepsPageTree, tagsSurvive } from './pageOperations'
+import { carriesCertification } from './permissions'
+import { hiddenLayers } from './optionalContent'
 import { applyMetadata, hasMetadataEdit } from './metadata'
 import { isSecure, type DocumentSnapshot } from './documentOutput'
 import { checkAppliedRedactions, type AppliedCheck } from './redactionPipeline'
 import { msg, type Msg } from '../../i18n'
 
-export type StructureKind = 'signature' | 'activeContent' | 'attachments' | 'xfa' | 'forms' | 'outline' | 'tags'
+export type StructureKind = 'signature' | 'activeContent' | 'attachments' | 'xfa' | 'forms' | 'outline' | 'tags' | 'hiddenLayers'
 type StructureState = 'none' | 'present' | 'unknown'
 export interface StructureFinding { kind: StructureKind; state: StructureState; count: number }
 type Decision = 'ok' | 'confirm' | 'reject'
@@ -77,7 +79,18 @@ function hasActiveTriggers(doc: PDFDocument, owner: PDFDict): boolean {
   return !!triggers && [...triggers.values()].some(action => isActiveAction(doc, action))
 }
 
-function allFields(doc: PDFDocument, form: PDFDict | undefined): PDFDict[] {
+/** A field's kind, its own or its parent's. */
+export function fieldKind(doc: PDFDocument, field: PDFDict): string | undefined {
+  let at: PDFDict | undefined = field
+  for (let depth = 0; at && depth < 64; depth++) {
+    const kind = doc.context.lookup(at.get(key('FT')))
+    if (kind) return kind.toString()
+    at = dict(doc, at.get(key('Parent')))
+  }
+  return undefined
+}
+
+export function allFields(doc: PDFDocument, form: PDFDict | undefined): PDFDict[] {
   const seen = new Set<PDFDict>(), pending = items(doc, form?.get(key('Fields'))).map(field => dict(doc, field))
   while (pending.length) {
     const field = pending.pop()
@@ -110,6 +123,14 @@ function unknownFindings(): StructureFinding[] {
     .map(kind => ({ kind, state: 'unknown', count: 0 }))
 }
 
+/** Asked only for a redacted export: what a switched-off layer holds next to the areas stays in the file, unseen. */
+async function inspectHiddenLayers(bytes: Uint8Array): Promise<StructureFinding> {
+  try {
+    const doc = await PDFDocument.load(bytes.slice(), { updateMetadata: false, throwOnInvalidObject: false })
+    return count('hiddenLayers', () => hiddenLayers(doc))
+  } catch { return { kind: 'hiddenLayers', state: 'unknown', count: 0 } }
+}
+
 /** One finding per kind. A part that cannot be read stays unknown; it never counts as absent. */
 export async function inspectStructures(bytes: Uint8Array): Promise<StructureFinding[]> {
   let doc: PDFDocument
@@ -123,7 +144,7 @@ export async function inspectStructures(bytes: Uint8Array): Promise<StructureFin
   const names = () => dict(doc, catalog.get(key('Names')))
   const fields = () => allFields(doc, form())
   return [
-    count('signature', () => fields().filter(field => field.get(key('FT'))?.toString() === '/Sig' && field.has(key('V'))).length + (dict(doc, catalog.get(key('Perms'))) ? 1 : 0)),
+    count('signature', () => fields().filter(field => fieldKind(doc, field) === '/Sig' && field.has(key('V'))).length + (carriesCertification(doc) ? 1 : 0)),
     count('activeContent', () => {
       const tree = nameTreeSize(doc, dict(doc, dict(doc, catalog.get(key('Names')))?.get(key('JavaScript'))))
       const open = isActiveAction(doc, catalog.get(key('OpenAction'))) ? 1 : 0
@@ -161,6 +182,8 @@ export function assessExport(finding: StructureFinding, rebuilt: boolean, kept: 
       return assessed('confirm', msg('export.check.signature'))
     case 'xfa':
       return rebuilt ? assessed('reject', msg('export.check.xfaRejected')) : assessed('confirm', msg('export.check.xfa'))
+    case 'hiddenLayers':
+      return assessed('confirm', msg('export.check.hiddenLayers'))
     case 'forms':
       return assessed('ok', msg('export.check.formsKept'))
     case 'activeContent':
@@ -225,7 +248,7 @@ export async function preflightExport({ original, state }: DocumentSnapshot): Pr
   const inputs = [...(used.has('original') ? [original] : []), ...sources.filter(source => used.has(source.id)).map(source => new Uint8Array(source.bytes))]
   // Fields placed in the app (T39.4) become form fields of the export as well.
   const added = overlays.filter(isField).filter(field => pages.some(page => page.id === field.pageId)).length
-  const findings = mergeFindings(await Promise.all(inputs.map(inspectStructures))).map(finding =>
+  const findings = mergeFindings(await Promise.all([...inputs.map(inspectStructures), ...(secure ? inputs.map(async bytes => [await inspectHiddenLayers(bytes)]) : [])])).map(finding =>
     finding.kind === 'forms' && added && finding.state !== 'unknown' ? { ...finding, state: 'present' as const, count: finding.count + added } : finding)
   const kept = { outline: !secure, tags: await tagsSurvive(original, sources, pages, secure) }
   // A rebuilt document has no packet that could go.

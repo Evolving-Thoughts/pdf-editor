@@ -1,14 +1,20 @@
 // Core module: the worker steps of the precise redaction (T26.4, Teil A steps 1–6).
 // Free of UI and browser document APIs, so they run in the export worker; pdf.js
 // (page images, text) stays with the caller. Messages carry bytes and plain data only.
-import { PDFDocument, PDFName, PDFNumber, PDFRawStream, degrees } from 'pdf-lib'
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, degrees } from 'pdf-lib'
 import { isComment, isField, type Overlay } from '../model'
 import type { DocumentPage } from '../pages'
 import { validateRedactions } from '../redactions'
 import { FontCleanError, cleanFonts, type FontCleanFailure } from '../redaction/fontClean'
+import { cleanImages } from '../redaction/imageMetadata'
+import { originalsToDrop } from '../redaction/sharedObjects'
 import { removeUnderAreas, type PagePlan, type RemovalArea } from '../redaction/remove'
-import { verifyRedaction, type Residue, type VerifyFinding } from '../redaction/verify'
+import { withReadableImages } from '../redaction/readableImages'
+import { withoutHints, type KeptHints } from '../redaction/fieldHints'
+import { deriveCanaries, verifyRedaction, type Residue, type VerifyFinding } from '../redaction/verify'
 import { composePages, exportPageDocument } from './pageOperations'
+import { withoutTellingNames } from './propertyNames'
+import { SharedObjectsError } from './redactionSafety'
 import { isSecure, type DocumentSnapshot } from './documentOutput'
 import { exportPdf } from './exportPdf'
 import { writeRasterSource } from './rasterSource'
@@ -29,6 +35,17 @@ export interface ComposedRedaction {
   areas: RemovalArea[]
   /** Stream data that must not be in the finished file (see `RemovalResult.vanish`). */
   vanish: Uint8Array[]
+  /** Pages with form fields of the file: as an image they can no longer be filled in. */
+  fieldPages: number[]
+}
+
+/** Pages carrying a form field of their own. */
+async function pagesWithFields(bytes: Uint8Array): Promise<number[]> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false })
+  return doc.getPages().flatMap((page, index) => {
+    const annots = page.node.lookup(PDFName.of('Annots'))
+    return annots instanceof PDFArray && annots.asArray().some(ref => { const annot = doc.context.lookup(ref); return annot instanceof PDFDict && annot.lookup(PDFName.of('Subtype')) === PDFName.of('Widget') }) ? [index] : []
+  })
 }
 
 const PAINTED = new Set<VerifyFinding['kind']>(['glyph', 'image', 'path', 'shading', 'pattern', 'inline-image', 'annotation', 'unreadable'])
@@ -64,7 +81,7 @@ const overlapping = (a: RemovalArea, b: RemovalArea) => a.pageIndex === b.pageIn
 export async function composeRedaction({ original, state }: DocumentSnapshot): Promise<ComposedRedaction> {
   const pages = state.pages ?? [], marks = state.redactions ?? [], pageIds = pages.map(p => p.id)
   validateRedactions(marks, pages)
-  const areas: RemovalArea[] = marks.map(m => ({ pageIndex: pageIds.indexOf(m.pageId), x: m.x, y: m.y, width: m.width, height: m.height, fill: m.fill }))
+  const areas: RemovalArea[] = marks.map(m => ({ pageIndex: pageIds.indexOf(m.pageId), x: m.x, y: m.y, width: m.width, height: m.height, fill: m.fill, ...(m.margin ? { margin: m.margin } : {}), ...(m.exact ? {} : m.origin === 'text' && !m.adjusted ? { fromText: true } : { byHand: true }) }))
   if (areas.some((a, n) => areas.some((b, m) => m > n && a.fill !== b.fill && overlapping(a, b)))) throw new MessageError(MIXED_OVERLAP)
   const affected = new Set(marks.map(m => m.pageId)), frames = await skeleton(pages), burned: Overlay[] = []
   for (const overlay of state.overlays) {
@@ -72,8 +89,8 @@ export async function composeRedaction({ original, state }: DocumentSnapshot): P
     if (await touching(overlay, frames, pageIds, areas)) burned.push(overlay)
   }
   const composite = await exportPageDocument(original, state.pageSources ?? [], pages, burned, { formValues: state.formValues, secure: isSecure(state) })
-  const removed = await removeUnderAreas(composite, areas, { pageIds })
-  return { composite, removed: removed.bytes, plans: removed.plans, burned: burned.map(o => o.id), areas, vanish: removed.vanish }
+  const removed = await removeUnderAreas(await withReadableImages(composite, areas), areas, { pageIds })
+  return { composite, removed: removed.bytes, plans: removed.plans, burned: burned.map(o => o.id), areas: removed.areas, vanish: removed.vanish, fieldPages: await pagesWithFields(removed.bytes) }
 }
 
 export interface RasterRow { pageIndex: number; png: Uint8Array }
@@ -86,9 +103,13 @@ export interface FinishInput {
   vanish: Uint8Array[]
 }
 export type FinishOutput =
-  | { kind: 'done'; bytes: Uint8Array; findings: VerifyFinding[]; residues?: Residue[] }
+  | { kind: 'done'; bytes: Uint8Array; findings: VerifyFinding[]; residues?: Residue[]
+    /** Redacted words are left in hints of kept fields: `bytes` and the findings are the file without them, this is the one with them. */
+    hints?: KeptHints }
   /** Nothing applied: these fonts cannot be cleaned. */
   | { kind: 'fonts'; failures: FontCleanFailure[] }
+  /** Nothing applied: these pages draw an original that has to go with a page that becomes an image. */
+  | { kind: 'shared'; pageIndices: number[] }
 
 /** Pages as they stand in the composite (one per page, same order and frames). */
 const compositePages = (pages: readonly DocumentPage[]): DocumentPage[] =>
@@ -104,16 +125,37 @@ export async function finishRedaction({ removed, pages, rasters, areas, canaries
     composed = base.map(page => replaced.get(page.id) ?? page)
     sources = [written.source]
   }
-  const output = await composePages(removed, sources, composed, { secure: true })
-  let bytes: Uint8Array
+  const drop = rasters.length ? originalsToDrop(await PDFDocument.load(removed, { updateMetadata: false }), rasters.map(row => row.pageIndex), areas) : undefined
+  let output: Uint8Array, bytes: Uint8Array
+  try { output = await composePages(removed, sources, composed, { secure: true, labelPages: base, drop }) } catch (error) {
+    if (error instanceof SharedObjectsError && error.pageIndices.length) return { kind: 'shared', pageIndices: [...error.pageIndices] }
+    throw error
+  }
   try { bytes = (await cleanFonts(output)).bytes } catch (error) {
     if (error instanceof FontCleanError) return { kind: 'fonts', failures: error.failures }
     throw error
   }
   await refuseKept(bytes, vanish)
+  // After the check for kept originals, which compares bytes: a cleaned original would no longer be recognised.
+  bytes = await cleanImages(bytes)
+  if (canaries.length) bytes = await withoutTellingNames(bytes, deriveCanaries(canaries)) ?? bytes
   // Every canary is searched; only a word's occurrence as a whole name or a field's name is structure (Codex review 15).
-  const report = await verifyRedaction(bytes, areas, { texts: canaries, structural: true })
-  return { kind: 'done', bytes, findings: report.findings, ...(report.residues ? { residues: report.residues } : {}) }
+  const asked = areas.flatMap(area => area.asked ? [{ ...area, ...area.asked }] : [])
+  const check = async () => {
+    const report = await verifyRedaction(bytes, areas, { texts: canaries, structural: true })
+    // An area by hand that was shortened for the letters beside it: all else has to be gone from the whole of it.
+    const rest = asked.length ? (await verifyRedaction(bytes, asked, { texts: [] })).findings.filter(({ kind }) => !['glyph', 'width-residue', 'font'].includes(kind)) : []
+    return { ...report, ok: report.ok && !rest.length, findings: [...report.findings, ...rest] }
+  }
+  let report = await check()
+  // A word left in hints is the person's choice, also where the check passes over it (a name that is the word itself, other
+  // capitals); the file without them has to pass the same check.
+  const cleaned = canaries.length ? await withoutHints(bytes, deriveCanaries(canaries)) : undefined
+  if (cleaned) { bytes = cleaned.bytes; report = await check() }
+  // Said by the names the person knows, not by the neutral ones.
+  const known = (name: string) => name.split('.').map(part => cleaned?.kept.renamed.get(part) ?? part).join('.')
+  const residues = report.residues?.map(residue => residue.kind === 'field' ? { ...residue, name: known(residue.name) } : residue)
+  return { kind: 'done', bytes, ...(cleaned ? { hints: cleaned.kept } : {}), findings: report.findings, ...(residues ? { residues } : {}) }
 }
 
 export const KEPT_ORIGINAL = msg('export.keptOriginal')

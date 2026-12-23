@@ -191,6 +191,7 @@ test('XFA with page changes is rejected', async () => {
 })
 
 test('the check never changes its input', async () => {
+  stubFontFetch()
   const doc = await withForm()
   addSignature(doc)
   const bytes = await save(doc), before = bytes.slice()
@@ -199,6 +200,7 @@ test('the check never changes its input', async () => {
 })
 
 test('names the unsupported character, its text and its font', async () => {
+  stubFontFetch()
   const issues = await findTextIssues([box({ id: 'a', pageId: 'p3', text: 'Gewicht 5 Ω und Rest' })], [{ id: 'p0' }, { id: 'p3' }])
   expect(issues).toEqual([{ overlayId: 'a', pageIndex: 1, characters: ['Ω'], font: StandardFonts.Helvetica, excerpt: 'Gewicht 5 Ω und Rest' }])
 })
@@ -248,4 +250,22 @@ test('what the check asks or refuses is said in everyday words; the technical na
   expect(say(assessExport({ kind: 'xfa', state: 'present', count: 1 }, true).more!)).toMatch(/XFA/)
   expect(say(assessExport({ kind: 'tags', state: 'present', count: 1 }, true).more!)).toMatch(/Tags/)
   expect(say(assessExport({ kind: 'activeContent', state: 'present', count: 1 }, true).more!)).toMatch(/JavaScript/)
+})
+
+test('usage rights of a form are no signature and leave with the export, a certification is one and stays', async () => {
+  const withPerms = async (...rights: string[]) => {
+    const doc = await withForm()
+    doc.catalog.set(key('Perms'), doc.context.obj(Object.fromEntries(rights.map(right => [right, doc.context.register(doc.context.obj({ Type: 'Sig' }))]))))
+    return save(doc)
+  }
+  const exported = async (bytes: Uint8Array) => {
+    const pages = await inspectPages(bytes, 'a.pdf')
+    const catalog = (await PDFDocument.load(await exportPageDocument(bytes, [], pages, []))).catalog
+    return { perms: catalog.lookup(key('Perms'))?.toString() }
+  }
+  const usage = await withPerms('UR3'), certified = await withPerms('DocMDP'), both = await withPerms('UR3', 'DocMDP')
+  expect(find(await inspectStructures(usage), 'signature').state).toBe('none')
+  for (const bytes of [certified, both, await withPerms('Neu'), await withPerms()]) expect(find(await inspectStructures(bytes), 'signature').state).toBe('present')
+  expect((await exported(usage)).perms).toBeUndefined()
+  for (const bytes of [certified, both]) { const { perms } = await exported(bytes); expect(perms).toContain('/DocMDP'); expect(perms).not.toContain('/UR3') }
 })

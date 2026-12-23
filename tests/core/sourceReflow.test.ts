@@ -6,7 +6,7 @@ import { contentTokens } from '../../src/core/sourceText/contentTokens'
 import { liveBlock, liveFont, modelSpace } from '../../src/core/sourceText/editModel'
 import type { EditFont, EditModel } from '../../src/core/sourceText/editModel'
 import { layoutEdit } from '../../src/core/sourceText/mixedBlocks'
-import { caretStops, hitOffset, inlineLayout, lineRange, nearestOffset, paintedGlyphs, selectionRects } from '../../src/core/sourceText/inlineLayout'
+import { caretStops, hitOffset, inlineLayout, shownLines, lineRange, nearestOffset, paintedGlyphs, selectionRects } from '../../src/core/sourceText/inlineLayout'
 
 const n = PDFName.of
 const lit = (t: string) => t.replace(/[\\()]/g, (c) => '\\' + c)
@@ -156,6 +156,8 @@ test('inline layout: caret stops follow lines, hit tests find offsets, fit statu
   const bad = inlineLayout(live, m.text.replace('kurzer', 'kurzer ア'), lim)!
   expect(bad.status).toMatchObject({ kind: 'invalid', chars: ['ア'] })
   expect(bad.missing.size).toBe(1)
+  // Laid over as a textbox, the line says what was typed, not the stand-in.
+  expect(shownLines(bad, m.text.replace('kurzer', 'kurzer ア')).join(' ')).toContain('kurzer ア')
   expect(paintedGlyphs(bad).length).toBeGreaterThan(50)
 })
 

@@ -126,6 +126,7 @@ test('the dry run result reads as one sentence for the precise pages and one per
   const ids = ['p0', 'p1', 'p2', 'p3', 'p4']
   const precise = (pageId: string): PagePlan => ({ kind: 'precise', pageId, removed: { glyphs: 1, images: 0, paths: 0, annotations: 0 } })
   expect(planLines([precise('p0')], ids)).toEqual(['1 Seite wird genau geschwärzt. Text und Bilder daneben bleiben erhalten.'])
+  expect(planLines([precise('p0'), { kind: 'raster', pageId: 'p2', reason: 'shared-object' }], ids, new Set(['p0', 'p2'])).at(-1)).toBe('Formularfelder auf Seite 3 lassen sich danach nicht mehr ausfüllen.')
   expect(planLines([precise('p0'), precise('p1'), { kind: 'raster', pageId: 'p3', reason: 'type3-geometry' }, { kind: 'raster', pageId: 'p2', reason: 'inline-image' }, { kind: 'raster', pageId: 'p4', reason: 'inline-image' }], ids)).toEqual([
     '2 Seiten werden genau geschwärzt. Text und Bilder daneben bleiben erhalten.',
     'Seiten 3 und 5 werden zum Bild: Sie enthalten eingebettete Bilder, die die App nicht einzeln bearbeiten kann. Text auf diesen Seiten ist danach nicht mehr markier- oder durchsuchbar.',

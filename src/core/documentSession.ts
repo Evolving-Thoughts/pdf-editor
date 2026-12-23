@@ -10,6 +10,7 @@ import { previewDocument, snapshotDocument, type DocumentSnapshot } from './pdf/
 import type { PdfHandle } from './pdf/loadPdf'
 import { inspectPages } from './pdf/pageOperations'
 import { IncorrectPasswordError, PasswordRequiredError, preparePdf, unlockPdf } from './pdf/unlockPdf'
+import { hasUsableFields, withoutXfa } from './pdf/xfa'
 import type { DraftRecord } from './persistence/drafts'
 import { LeaveFailedError, type DocumentSwitch, type LeaveGuard, type LeaveReason } from './documentSwitch'
 import { unreadableReason } from './pdf/openFailure'
@@ -80,6 +81,8 @@ interface Opening extends Task { replaced(): void }
 
 export interface FilePorts {
   askPassword(fileName: string, problem: string | null): Promise<string | null>
+  /** The form also carries XFA: whether the working copy goes without it, so that its fields can be filled in. Absent: as it is. */
+  askFillable?(fileName: string): Promise<boolean>
   /** The file was made in the app and is not on the device (a scan). */
   madeHere?: boolean
 }
@@ -286,8 +289,11 @@ export class DocumentSession implements DocumentSwitch {
         const input = new Uint8Array(await file.arrayBuffer())
         if (!task.sameDocument()) return null
         return readable(input, async () => {
-          const bytes = await this.unlocked(input, file.name, task, ports)
-          if (!bytes || !task.sameDocument()) return null
+          const unlocked = await this.unlocked(input, file.name, task, ports)
+          if (!unlocked || !task.sameDocument()) return null
+          const fillable = ports.askFillable && await hasUsableFields(unlocked) && task.sameDocument() && await ports.askFillable(file.name)
+          if (!task.sameDocument() || cancel.signal.aborted) return null
+          const bytes = fillable ? await withoutXfa(unlocked) : unlocked
           return { bytes, pages: await inspectPages(bytes, file.name), next: await this.load(file.name, bytes, either(cancel.signal, task.signal)) }
         })
       })())

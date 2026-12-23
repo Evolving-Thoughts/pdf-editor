@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { Redaction } from '../core/redactions'
-import type { RedactionRun } from '../core/redactionRun'
+import { asksForHints, type RedactionRun, type HintChoice } from '../core/redactionRun'
 import type { Cut } from '../core/textCover'
 import { cutAreasSentence } from '../core/redactionImpact'
 import { Icon } from './Icon'
@@ -19,6 +19,7 @@ import type { PdfHandle } from '../core/pdf/loadPdf'
 import type { DocumentPage } from '../core/pages'
 import { sharedFill, shownMarks } from '../core/redactionPreview'
 import { FillChoice } from './FillChoice'
+import { HintQuestion } from './HintQuestion'
 import { RedactionMiniature } from './RedactionMiniature'
 interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Redaction['fill']) => void; selected: boolean
   /** The chosen areas; one alone can go onto another page from here (a group from its own bar). */
@@ -39,6 +40,8 @@ interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Re
   onCoverLines?: () => void
   /** The dry run named fields or comments that still hold redacted words: they become areas too, and it runs again. */
   onCoverResidues?: () => void
+  /** Redacted words are left in hints: „Jetzt endgültig schwärzen“ waits for the choice. */
+  onHints?: (choice: HintChoice) => void
   /** Said in place of the hint once, e.g. after the export undid the redaction and covered the words. */
   notice?: Msg
   /** T39.5: the two ways to find text to redact, the search and „Sensible Daten finden“. */
@@ -55,7 +58,7 @@ interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Re
 /** The buttons that resolve a pending redaction; a lock hint elsewhere never covers them. */
 const solves = { [KEEP_CLEAR]: '' }
 
-export function RedactionBar({ marks, fill, onFill, selected, chosen = [], onRemove, onClear, onApply, busy, confirming, onConfirming, run, plan = [], impact = [], cut = 0, cutKind = 'line', onCoverLines, onCoverResidues, notice, onFindWords, onFindSensitive, wordKeep = 'whole', onWordKeep, pdf = null, pages = [], onFillAll }: Props) {
+export function RedactionBar({ marks, fill, onFill, selected, chosen = [], onRemove, onClear, onApply, busy, confirming, onConfirming, run, plan = [], impact = [], cut = 0, cutKind = 'line', onCoverLines, onCoverResidues, onHints, notice, onFindWords, onFindSensitive, wordKeep = 'whole', onWordKeep, pdf = null, pages = [], onFillAll }: Props) {
   // Said once after „Zeile/Wort ganz abdecken“ while the dialog stays open; cleared when it opens again.
   const [covered, setCovered] = useState<{ count: number; kind: Cut } | null>(null)
   const texts = t.exporting.redaction, words = texts.cut[cutKind], emptyHint = texts.emptyHint
@@ -108,9 +111,10 @@ export function RedactionBar({ marks, fill, onFill, selected, chosen = [], onRem
         <RedactionMiniature pdf={pdf} pages={pages} marks={shownMarks(run, marks)} shown={confirming} />
         {onFillAll && <FillChoice className="redaction-confirm-fill" value={sharedFill(marks) ?? fill} disabled={busy} onChange={onFillAll} />}
       </div>}
-      <p aria-live="polite" className="redaction-progress">{run.phase === 'planning' ? texts.checking(texts.steps[run.step]) : ''}</p>
+      <p aria-live="polite" className={asksForHints(run) ? 'visually-hidden' : 'redaction-progress'}>{run.phase === 'planning' ? texts.checking(texts.steps[run.step]) : asksForHints(run) ? texts.hints.waiting : ''}</p>
       {ready && plan.length > 0 && <ul id="redaction-plan" className="redaction-plan">{plan.map(line => say(line)).map(line => <li key={line}>{line}</li>)}</ul>}
       {ready && impact.length > 0 && <ul id="redaction-impact" className="redaction-impact">{impact.map(line => say(line)).map(line => <li key={line}>{line}</li>)}</ul>}
+      {ready && run.result.hints && onHints && <HintQuestion hints={run.result.hints} value={run.hints} disabled={busy} onChange={onHints} />}
       {failed && <><p id="redaction-failed" role="alert" className="redaction-failed"><Icon name="warning" size={18} /><span>{failed.text}</span></p><MoreAbout help="schwaerzen">{failed.more}</MoreAbout></>}
       {failed && run.phase === 'failed' && run.residues && onCoverResidues && <p className="redaction-residues">{texts.residuesWhy} <button type="button" onClick={() => { onCoverResidues(); cancel.current?.focus() }}>{texts.residuesFix}</button></p>}
       {cut > 0 && <div id="redaction-cut" className="redaction-cut">
@@ -129,7 +133,7 @@ export function RedactionBar({ marks, fill, onFill, selected, chosen = [], onRem
         </ul>
         <HelpLink topic="schwaerzen" />
       </details>
-      <div className="redaction-actions"><button ref={cancel} type="button" onClick={() => onConfirming(false)}>{texts.cancel}</button><button type="button" className="redaction-final" disabled={!ready} onClick={onApply}>{texts.final}</button></div>
+      <div className="redaction-actions"><button ref={cancel} type="button" onClick={() => onConfirming(false)}>{texts.cancel}</button><button type="button" className="redaction-final" disabled={!ready || asksForHints(run)} aria-describedby={asksForHints(run) ? 'redaction-hints' : undefined} onClick={onApply}>{texts.final}</button></div>
     </dialog>
   </section>
 }

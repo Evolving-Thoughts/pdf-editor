@@ -60,6 +60,18 @@
     /* T28.6: the icon is the word here – „Gespeichert“ as its name and tooltip (a long press or the mouse shows it). */
     .toolbar .draft-save-status:not([data-problem]) .status-icon[data-tip] { pointer-events: auto; }
   }
+  /* No open vault: „Nicht gespeichert“ stands alone and whole, and the way to the vault takes the place of ⓘ, whose note speaks of
+     saved drafts. Its room is kept free beside the file button, so the 44 px target covers nothing. */
+  .toolbar .bar-start { --vault-w: 72px; }
+  .toolbar .draft-save-status:has(.save-brief-unsaved):not([data-problem]) .status-icon { display: none; }
+  .toolbar .bar-start:has(.vault-open) { padding-right: var(--vault-w); }
+  .toolbar .bar-start:has(.vault-open) .save-details { display: none; }
+  .toolbar .draft-save-status .vault-open {
+    position: absolute; top: -25px; right: 0; width: var(--vault-w); height: 44px; margin: 0; padding: 0; border: 0;
+    background: transparent; color: var(--on); font-size: var(--text-sm); pointer-events: auto; touch-action: manipulation;
+  }
+  .toolbar .draft-save-status .vault-open::before { content: ''; position: absolute; inset: 6px 4px; border: 1px solid var(--on2); border-radius: var(--radius); pointer-events: none; }
+  .toolbar .draft-save-status .vault-open:active::before { background: color-mix(in srgb, var(--on) 14%, transparent); }
   .bar-start:has(.bar-file[aria-expanded="true"]) .draft-save-status { color: var(--ink2); }
   /* A problem needs room and its button: a band under the head until saving works again. */
   .toolbar .draft-save-status[data-problem] {

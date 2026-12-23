@@ -5,6 +5,7 @@ import {
   DRAFT_SIZE_WARN_BYTES,
   listDrafts,
   loadDraft,
+  readDraftList,
   saveDraft,
 } from '../../../src/core/persistence/drafts'
 import { copyEditorState, type EditorState, type Textbox } from '../../../src/core/model'
@@ -422,4 +423,6 @@ test('a draft saved before the format field opens as today\'s format; one from a
   expect((await loadDraft(db, 'old'))!.overlays).toEqual(sampleOverlays())
   await expect(loadDraft(db, 'new')).rejects.toThrow(say(msg('pages.draftTooNew')))
   expect((await listDrafts(db)).map(draft => draft.id)).toEqual(['old'])
+  // Left out of the list, but counted, so the list can say so.
+  expect(await readDraftList(db)).toMatchObject({ drafts: [{ id: 'old' }], unreadable: 1 })
 })

@@ -7,13 +7,13 @@ import { exporting } from './exporting'
 import { pages } from './pages'
 import { objects } from './objects'
 import { app } from './app'
-import { common, drafts, language, meta, start } from './shell'
+import { common, crash, drafts, language, meta, start } from './shell'
 import { vault } from './vault'
 import { appUpdate } from './appUpdate'
 import { details } from './details'
 
 export const de = {
-  meta, language, common, start, drafts,
+  meta, language, common, start, drafts, crash,
   tools, shapeTools, moreGroups, bar, fileMenu,
   confirm,
   sourceText, exporting, pages, objects, app,

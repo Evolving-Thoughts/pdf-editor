@@ -7,7 +7,7 @@ const delimiter = (c: string) => white(c) || '()<>[]{}/%'.includes(c)
 const bad = (): never => { throw new MessageError(msg('sourceText.pdf.textStructure')) }
 
 /** Size limits; the redaction verifier reads whole pages and passes larger ones. */
-interface TokenLimits { length: number; tokens: number }
+interface TokenLimits { length: number; tokens: number; /** Bytes of one string; without it 4096. */ string?: number }
 const TEXT_LIMITS: TokenLimits = { length: 512 * 1024, tokens: 50000 }
 
 export function contentTokens(content: string, level = 0, limits: TokenLimits = TEXT_LIMITS): ContentToken[] {
@@ -62,7 +62,7 @@ export function contentTokens(content: string, level = 0, limits: TokenLimits = 
         else if (c === '\r') { if (content[i] === '\n') i++; decoded.push(10) }
         else decoded.push(c.charCodeAt(0))
       }
-      if (depth || decoded.length > 4096) bad()
+      if (depth || decoded.length > (limits.string ?? 4096)) bad()
       bytes = Uint8Array.from(decoded)
     } else if (first === '<') {
       kind = 'string'
@@ -101,8 +101,9 @@ const ASCII_ENDS: Record<string, string> = { AHx: '>', ASCIIHexDecode: '>', A85:
  * The end is the first `EI` followed by white space or the end. It must follow white
  * space, or the end mark of an ASCII filter (`>`, `~>`): elsewhere readers disagree
  * where the data stops, so it fails closed. A given /L must reach exactly that `EI`.
+ * `data` to `dataEnd` is the encoded data.
  */
-export function inlineImage(content: string, from: number): { dict: ContentToken[]; end: number } {
+export function inlineImage(content: string, from: number): { dict: ContentToken[]; end: number; data: number; dataEnd: number } {
   const id = /\sID[\s]/g
   id.lastIndex = from
   const at = id.exec(content)
@@ -123,5 +124,6 @@ export function inlineImage(content: string, from: number): { dict: ContentToken
     const end = data + Number(length.raw)
     if (length.kind !== 'number' || !Number.isInteger(Number(length.raw)) || end > stop || !Array.from(content.slice(end, stop)).every(white)) bad()
   }
-  return { dict, end: stop + 2 }
+  // One white space before `EI` belongs to the operator, not to the data.
+  return { dict, end: stop + 2, data, dataEnd: stop > data && white(content[stop - 1]) ? stop - 1 : stop }
 }

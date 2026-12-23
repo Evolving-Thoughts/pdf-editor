@@ -1,7 +1,7 @@
 // Core module: load, render and release PDFs (PDF.js).
 // The UI only ever talks to the PdfHandle, never to pdfjs-dist directly
 // (core/UI boundary, ADR-004).
-import { getDocument, GlobalWorkerOptions, normalizeUnicode, PDFWorker, TextLayer } from 'pdfjs-dist'
+import { AnnotationMode, getDocument, GlobalWorkerOptions, normalizeUnicode, OPS, PDFWorker, TextLayer } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { Redaction } from '../redactions'
 import { MAX_RENDER_PIXELS, renderPlan, validatePageSize } from './renderBudget'
@@ -9,7 +9,8 @@ import { RenderQueue } from './renderQueue'
 import { MessageError, msg } from '../../i18n'
 import { appPartMissing, APP_PART_WAIT_MS } from './appPart'
 import type { SearchFragment } from '../search'
-import { maskPixels } from './rasterMask'
+import { maskRects } from './rasterMask'
+import { placesOnPage } from './glyphPlaces'
 import { replacementsFor, searchFragments, type Replacement } from './pageText'
 import { IMAGE_FORMATS, type PageRasterizer } from '../pageImages'
 
@@ -39,8 +40,8 @@ export interface PdfHandle {
   getPageGeometry(pageNumber: number): Promise<SourcePageGeometry>
   /** Fills the container with transparent, selectable spans over the page (`data-fragment`: index into `getSearchText`). Says whether the page has text. */
   renderTextLayer(pageNumber: number, container: HTMLElement, zoom: number, signal: AbortSignal): Promise<boolean>
-  /** Text and geometry from PDF.js; raster/image pages return no text. */
-  getSearchText(pageNumber: number): Promise<SearchFragment[]>
+  /** Text and geometry from PDF.js; raster/image pages return no text. `asMeasured`: only as PDF.js measures it, without the glyphs drawn. */
+  getSearchText(pageNumber: number, asMeasured?: boolean): Promise<SearchFragment[]>
   /** The displayed page as a picture for text recognition. `scale` is pixels per page point. */
   renderForOcr(pageNumber: number): Promise<{ image: Blob; scale: number }>
   /** Lossless 300-dpi pixels with outward-rounded opaque masks; never returns source content. */
@@ -214,13 +215,18 @@ export async function loadPdf(fileName: string, bytes: Uint8Array, signal?: Abor
       return { width: viewport.width, height: viewport.height, sourceTransform: [...viewport.transform], shownTransform: [...page.getViewport({ scale: 1 }).transform] }
     },
 
-    async getSearchText(pageNumber) {
+    async getSearchText(pageNumber, asMeasured = false) {
       const page = await pdfDocument.getPage(pageNumber)
       const viewport = page.getViewport({scale:1})
       // The text as pdf.js and the text layer give it; a second reading as drawn only says where one glyph was a ligature.
       const [content, drawn] = await Promise.all([page.getTextContent(), page.getTextContent({ disableNormalization: true })])
       const context = document.createElement('canvas').getContext('2d')
-      return searchFragments(content, viewport, context ? (font, text) => { context.font = font; return context.measureText(text).width } : undefined, { content: drawn, normalize: normalizeUnicode })
+      // Where each character starts, from the glyphs as drawn; what cannot be read there stays an estimate.
+      const places = asMeasured || !content.items.some(item => 'str' in item && item.str.trim()) ? undefined
+        : await placesOnPage(page, content, OPS, normalizeUnicode, AnnotationMode.DISABLE).catch(() => undefined)
+      // The list also holds the page's pictures: not to be kept for every page of a long document.
+      page.cleanup()
+      return searchFragments(content, viewport, context ? (font, text) => { context.font = font; return context.measureText(text).width } : undefined, { content: drawn, normalize: normalizeUnicode, places })
     },
 
     async suggestReplacements(pageNumber, marks) {
@@ -228,11 +234,12 @@ export async function loadPdf(fileName: string, bytes: Uint8Array, signal?: Abor
       return replacementsFor(await page.getTextContent(), page.getViewport({ scale: 1 }), page.userUnit, marks)
     },
 
+    /** Without marks: a page that becomes an image only for another page's sake. */
     async rasterizePage(pageNumber, marks) {
       const page=await pdfDocument.getPage(pageNumber),view=page.getViewport({scale:1}),scale=300/72
       const viewport=page.getViewport({scale}),width=Math.ceil(viewport.width),height=Math.ceil(viewport.height)
       if(!Number.isFinite(width*height)||width*height>32_000_000)throw new MessageError(msg('pages.rasterTooLarge'))
-      if(!marks.length||marks.some(mark=>![mark.x,mark.y,mark.width,mark.height].every(Number.isFinite)||mark.x<0||mark.y<0||mark.width<2||mark.height<2||mark.x+mark.width>view.width+1e-6||mark.y+mark.height>view.height+1e-6||!['black','white'].includes(mark.fill)))throw new MessageError(msg('pages.badRedactionArea'))
+      if(marks.some(mark=>![mark.x,mark.y,mark.width,mark.height].every(Number.isFinite)||mark.x<0||mark.y<0||mark.width<2||mark.height<2||mark.x+mark.width>view.width+1e-6||mark.y+mark.height>view.height+1e-6||!['black','white'].includes(mark.fill)))throw new MessageError(msg('pages.badRedactionArea'))
       const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height
       const context=canvas.getContext('2d',{alpha:false})
       if(!context)throw new MessageError(msg('pages.rasterFailed'))
@@ -240,9 +247,8 @@ export async function loadPdf(fileName: string, bytes: Uint8Array, signal?: Abor
         await page.render({canvas,viewport,background:'rgb(255,255,255)'}).promise
         // Masks must be opaque regardless of the renderer's last graphics state.
         context.setTransform(1,0,0,1,0,0);context.globalAlpha=1;context.globalCompositeOperation='source-over';context.filter='none';context.shadowBlur=0;context.shadowColor='transparent'
-        for(const mark of marks) {
-          const px=maskPixels(mark,view,{width,height})
-          context.fillStyle=mark.fill==='white'?'#ffffff':'#000000';context.fillRect(px.left,px.top,px.width,px.height)
+        for(const px of maskRects(marks,view,{width,height})) {
+          context.fillStyle=px.fill==='white'?'#ffffff':'#000000';context.fillRect(px.left,px.top,px.width,px.height)
         }
         const replacements=marks.some(mark=>mark.fill==='white')?replacementsFor(await page.getTextContent(),view,page.userUnit,marks):[]
         const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new MessageError(msg('pages.rasterSaveFailed'))),'image/png'))

@@ -59,8 +59,8 @@ oder personenbezogenen Daten werden im Repository veröffentlicht.
 
 | Fixture | Herkunft / Kategorie | Geprüfte Struktur |
 | --- | --- | --- |
-| `kg1.pdf` | Öffentlicher leerer Kindergeld-Antrag, Bundesagentur für Arbeit | 5 Seiten, 95 Widgets; leerer Öffnungsschutz + **nicht unterstütztes XFA**: nur Erhalt/Hinweis, keine native Bearbeitung |
-| `fw9.pdf` | Öffentliches leeres IRS-Formular W-9 | 6 Seiten, 23 Widgets plus **XFA**: Erhalt/Hinweis, keine native Bearbeitung |
+| `kg1.pdf` | Öffentlicher leerer Kindergeld-Antrag, Bundesagentur für Arbeit | 5 Seiten, 95 Widgets; leerer Öffnungsschutz + **XFA**: unverändert geöffnet nur Erhalt/Hinweis; nach „Felder ausfüllen“ native Bearbeitung ohne XFA |
+| `fw9.pdf` | Öffentliches leeres IRS-Formular W-9 | 6 Seiten, 23 Widgets plus **XFA**: wie `kg1.pdf` |
 | `dod_character.pdf` | Öffentliches, vorbestehendes Charakterbogen-AcroForm aus den pdf-lib-Beispielen | 1 Seite, 14 native Textfelder / 16 Widgets, kein XFA |
 | `derived-character-scan.pdf` | **Erzeugtes Scan-Surrogat**, gerenderte Pixel der echten Charakterbogen-Seite; kein unabhängig beschaffter Scan | Bildseite ohne Textschicht; hinzugefügter Overlay-Text wird suchbar exportiert |
 | `derived-character-encrypted.pdf` | **Erzeugte verschlüsselte Ableitung** des echten Charakterbogens | AES-256, falsches Passwort/Abbruch/richtiges Passwort; 14 Felder / 16 Widgets erhalten |
@@ -76,7 +76,7 @@ Scan gehört zur manuellen Stichprobe unten, nicht zu einem behaupteten Automati
 | Anforderung | Automatisierte Evidenz | Grenzen / Restprüfung |
 | --- | --- | --- |
 | PDF-Export mit echtem, kopierbarem Text | `exportPdf`, `exportOverlays`, `textbox-export-position-smoke`, `search-import-smoke`, `mvp-real-smoke`; zweiter Parser PDF.js | Acrobat und macOS Vorschau manuell |
-| Native Formularwerte bleiben editierbar | `acroform-smoke`, echtes Charakterbogen-AcroForm: Schreiben, Export, erneutes Bearbeiten; KG1/W-9-XFA wird ausdrücklich nicht bearbeitet; optional PyMuPDF als dritter Leser | Signaturen, XFA, Buttons und PDF-JavaScript werden nicht ausgeführt |
+| Native Formularwerte bleiben editierbar | `acroform-smoke`, echtes Charakterbogen-AcroForm: Schreiben, Export, erneutes Bearbeiten; KG1 und W-9 mit und ohne XFA (`mvp-real`, `xfa-form`); optional PyMuPDF als dritter Leser | Signaturen, XFA, Buttons und PDF-JavaScript werden nicht ausgeführt |
 | Entwurf nach Tab-Neustart | echtes Charakterbogen-AcroForm: Tab schließen, frischen Tab im selben Speicher öffnen; vorhandene Smokes für Text/Striche/Bilder/Formen/Seiten/Schwärzung | Kein pauschales Versprechen bei privatem Modus oder gelöschtem Browserspeicher |
 | Alle Eingabetypen + Reihenfolge in einem Entwurf | `mvpHistory.test.ts`: Text, Strich, Form, Bild, native Werte und Seitenreihenfolge gemeinsam in IndexedDB; DB schließen/neu öffnen, frischer Store | Fake IndexedDB ergänzt echte Browser-Smokes; kein Ersatz für deren Speicherprüfung |
 | Mindestens 20 gemischte Undo-Schritte | `mvpHistory.test.ts`: **40** Aktionen; jeder einzelne Zustand rückwärts/vorwärts verglichen, inkl. Drehen/Umsortieren/Formularwerten/Schwärzungsvormerkungen | Undo-Historie selbst ist sitzungslokal, nicht Teil des gespeicherten Entwurfs |
@@ -118,7 +118,7 @@ Lauf bedeutet nicht automatisch „alle MVP-Kriterien vollständig bestanden“.
 - Öffentliche PDFs mit Berechtigungsschutz und leerem Benutzerpasswort (echter
   KG1) öffnen jetzt ohne unnötige Passwortabfrage. Die Arbeitskopie wird **wirklich
   entschlüsselt**; nichtleere/falsche Passwörter bleiben geschützt. Regression
-  mit vorhandener verschlüsselter Fixture plus realem KG1. W-9 enthält ebenfalls XFA; native Bearbeitung wird daher mit dem separaten Charakterbogen geprüft.
+  mit vorhandener verschlüsselter Fixture plus realem KG1. W-9 enthält ebenfalls XFA; native Bearbeitung wird mit dem Charakterbogen und nach dem Weglassen des XFA auch mit KG1 und W-9 geprüft.
 - Der Hinweis beim geschützten Import nennt jetzt den gemeinsamen Exportdialog
   und dessen „Mit Passwort schützen“-Option statt des entfernten T11-Buttons.
 - Browserpfade verwenden eine gemeinsame Chromium-Erkennung mit geprüftem

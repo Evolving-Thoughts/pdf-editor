@@ -1,9 +1,9 @@
 // Pending redaction areas from text: search hits or a text selection. Framework-free (ADR-004);
 // the caller dispatches the result as one `replaceRedactions` command (ADR-002).
 import { createId } from './model'
-import type { Redaction } from './redactions'
+import { withMargin, type Redaction } from './redactions'
 import { fragmentRange, type SearchFragment, type SearchPoint } from './search'
-import { glyphCover, snapAreas, type GlyphBox } from './textCover'
+import { glyphCover, slantedAreas, textAreas, type CoverArea, type GlyphBox } from './textCover'
 import { initialsAreas, wordUnits, type WordKeep } from './initials'
 import type { PageTextRect } from './rects'
 
@@ -28,8 +28,13 @@ export interface SelectedPart {
 /** Extra margin around the text quad, as a share of the line's height: glyph widths are estimates, accents reach above. */
 const ALONG = 0.15, ACROSS = 0.12, MIN_PAD = 0.5, MIN_SIZE = 2
 
-/** A padded text box; `vertical`: its line runs top to bottom, as on a page rotated by 90°. */
-interface LineBox extends PageTextRect { vertical: boolean }
+/** A padded text box and the text's own box in it; `vertical`: its line runs top to bottom, as on a page rotated by 90°. */
+interface LineBox extends PageTextRect { vertical: boolean; core: PageTextRect }
+
+const around = (points: readonly SearchPoint[]): PageTextRect => {
+  const xs = points.map(p => p.x), ys = points.map(p => p.y)
+  return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
+}
 
 function paddedBox(polygon: SearchPoint[]): LineBox | null {
   if (polygon.length < 3 || !polygon.every(p => Number.isFinite(p.x) && Number.isFinite(p.y))) return null
@@ -46,13 +51,12 @@ function paddedBox(polygon: SearchPoint[]): LineBox | null {
       points = polygon.map((p, i) => ({ x: p.x + sign[i][0] * u.x * pu + sign[i][1] * v.x * pv, y: p.y + sign[i][0] * u.y * pu + sign[i][1] * v.y * pv }))
     }
   }
-  const xs = points.map(p => p.x), ys = points.map(p => p.y)
-  const box = { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
+  const box = around(points), core = around(polygon)
   if (points === polygon) {
     const pad = Math.max(MIN_PAD, Math.min(box.right - box.left, box.bottom - box.top) * ACROSS)
-    return { left: box.left - pad, top: box.top - pad, right: box.right + pad, bottom: box.bottom + pad, vertical }
+    return { left: box.left - pad, top: box.top - pad, right: box.right + pad, bottom: box.bottom + pad, vertical, core }
   }
-  return { ...box, vertical }
+  return { ...box, vertical, core }
 }
 
 const union = (a: PageTextRect, b: PageTextRect): PageTextRect => ({ left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) })
@@ -87,7 +91,7 @@ function joinLines(boxes: LineBox[]): LineBox[] {
         const a = result[i], b = result[j]
         if (!touches(a, b) || !(sameLine(a, b) || flush(a, b))) continue
         result.splice(j, 1)
-        result[i] = { ...union(a, b), vertical: a.vertical }
+        result[i] = { ...union(a, b), vertical: a.vertical, core: union(a.core, b.core) }
         joined = true
       }
   }
@@ -107,45 +111,66 @@ export function onPage(box: PageTextRect, size: RedactionTarget['size']): PageTe
   return { left, top, right, bottom }
 }
 
-const covers = (outer: Redaction, inner: Omit<Redaction, 'id' | 'fill'>) => outer.pageId === inner.pageId &&
+type Area = Pick<Redaction, 'x' | 'y' | 'width' | 'height' | 'margin'>
+const holds = (outer: Area, inner: Area) =>
   outer.x <= inner.x + 0.5 && outer.y <= inner.y + 0.5 && outer.x + outer.width >= inner.x + inner.width - 0.5 && outer.y + outer.height >= inner.y + inner.height - 0.5
+const painted = (area: Area) => area.margin ? withMargin(area, area.margin) : area
+/** The one area does all the other would: for text, and as far as pixels are painted. */
+const covers = (outer: Redaction, inner: Area & { pageId: string }) => outer.pageId === inner.pageId && holds(outer, inner) && holds(painted(outer), painted(inner))
 
 /** The text of the polygons as one padded box per line, in the polygons' coordinates. */
 export const lineBoxes = (polygons: readonly SearchPoint[][]): PageTextRect[] =>
-  joinLines(polygons.map(paddedBox).filter((box): box is LineBox => !!box)).map(({ left, top, right, bottom }) => ({ left, top, right, bottom }))
+  textLines(polygons).map(({ left, top, right, bottom }) => ({ left, top, right, bottom }))
+const textLines = (polygons: readonly SearchPoint[][]) => joinLines(polygons.map(paddedBox).filter((box): box is LineBox => !!box))
 
 export const INITIALS_PADDING = { along: (height: number) => Math.max(MIN_PAD, height * ALONG), across: (height: number) => Math.max(MIN_PAD, height * ACROSS) }
 
 /** The whole-word areas of one line again, each word but its initials (T39.12). Null when that cannot be done cleanly for
  *  every word they cover (a glyph without a known character, a word only partly under them, text not running left to right):
  *  the words are then covered whole. */
-function withInitials(whole: readonly PageTextRect[], glyphs: readonly GlyphBox[]): PageTextRect[] | null {
+function withInitials(whole: readonly CoverArea[], glyphs: readonly GlyphBox[]): CoverArea[] | null {
   const covered = (glyph: GlyphBox) => whole.some(area => glyphCover(area, glyph) === 'full')
   const touched = wordUnits(glyphs).filter(unit => unit.some(glyph => whole.some(area => glyphCover(area, glyph) !== 'none')))
   if (!touched.length || touched.some(unit => !unit.every(covered))) return null
-  const areas: PageTextRect[] = []
+  const areas: CoverArea[] = []
   for (const unit of touched) {
     const own = initialsAreas(unit, INITIALS_PADDING)
     if (!own) return null
-    areas.push(...own)
+    // Never beyond the whole-word area, which ends before the lines and words around it.
+    areas.push(...own.map(area => within(area, whole)))
   }
   return areas
+}
+
+function within(area: PageTextRect, whole: readonly CoverArea[]): CoverArea {
+  const x = (area.left + area.right) / 2, y = (area.top + area.bottom) / 2
+  const outer = whole.find(box => box.left <= x && box.right >= x && box.top <= y && box.bottom >= y)
+  if (!outer) return area
+  const top = Math.max(area.top, outer.top), bottom = Math.min(area.bottom, outer.bottom)
+  return { left: Math.max(area.left, outer.left), right: Math.min(area.right, outer.right), top, bottom, ...(outer.margin ? { margin: outer.margin } : {}) }
 }
 
 /** New pending areas for the text, in page points with the origin at the bottom; areas already covered are left out. */
 export function redactionMarks(existing: readonly Redaction[], targets: readonly RedactionTarget[], fill: Redaction['fill']): Redaction[] {
   const known = [...existing], added: Redaction[] = []
   for (const target of targets) {
-    const boxes = lineBoxes(target.polygons)
-    for (const raw of boxes) {
-      const placed = onPage(raw, target.size)
-      if (!placed) continue
-      // A hit in one half of a word divided at a line end also covers the other half, with its own area.
-      const whole = target.glyphs ? snapAreas(placed, target.glyphs).map(area => onPage(area, target.size)!) : [placed]
-      const initials = target.keep === 'initials' && target.glyphs ? withInitials(whole, target.glyphs) : null
-      const areas = initials ? initials.flatMap(area => onPage(area, target.size) ?? []) : whole
+    const { glyphs, size } = target
+    const clipped = (area: CoverArea): CoverArea[] => {
+      const box = onPage(area, size)
+      return box ? [{ ...box, ...(area.margin ? { margin: area.margin } : {}) }] : []
+    }
+    const slanted = target.polygons.map(polygon => glyphs && polygon.length === 4 ? slantedAreas(polygon, INITIALS_PADDING.across(Math.hypot(polygon[3].x - polygon[0].x, polygon[3].y - polygon[0].y)), glyphs) : null)
+    // A hit in one half of a word divided at a line end also covers the other half, with its own area.
+    const straight = textLines(target.polygons.filter((_, n) => !slanted[n])).map(raw => {
+      const placed = onPage(raw, size)
+      return !placed ? [] : glyphs ? textAreas(raw.core, placed, glyphs, raw.vertical) : [placed]
+    })
+    for (const found of [...straight, ...slanted.flatMap(areas => areas ? [areas] : [])]) {
+      const whole = found.flatMap(clipped)
+      const initials = target.keep === 'initials' && glyphs && whole.length ? withInitials(whole, glyphs) : null
+      const areas = initials ? initials.flatMap(clipped) : whole
       for (const box of areas) {
-        const place = { pageId: target.pageId, x: box.left, y: target.size.height - box.bottom, width: box.right - box.left, height: box.bottom - box.top }
+        const place = { pageId: target.pageId, x: box.left, y: size.height - box.bottom, width: box.right - box.left, height: box.bottom - box.top, ...(box.margin ? { margin: box.margin } : {}) }
         if (known.some(mark => covers(mark, place))) continue
         const mark: Redaction = { id: createId(), ...place, fill, origin: 'text', ...(initials ? { keep: 'initials' as const } : {}) }
         known.push(mark)

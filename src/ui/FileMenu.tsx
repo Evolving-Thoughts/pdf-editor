@@ -27,10 +27,14 @@ export interface FileMenuItem {
 
 export interface DraftsMenuData {
   drafts: DraftSummary[]
+  /** Stored entries that do not open and are missing in the list. */
+  unreadable: number
   activeDraftId: string | null
   loadingDraftId: string | null
   error: string | null
-  onMenuOpen: () => void
+  /** Which list the file button shows; held outside, because the save line opens the drafts too. */
+  open: 'menu' | 'drafts' | null
+  onOpen: (list: 'menu' | 'drafts' | null) => void
   onOpenDraft: (id: string) => void
   onDeleteDraft: (id: string) => Promise<boolean>
   onNewPdf: () => void
@@ -45,16 +49,15 @@ export function FileMenu({ fileName, pageCount, items, drafts }: {
   items: FileMenuItem[]
   drafts: DraftsMenuData
 }) {
-  const [open, setOpen] = useState<'menu' | 'drafts' | null>(null)
+  const { open, onOpen: setOpen, ...draftList } = drafts
   const wrapRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
-  const dismiss = useCallback(() => setOpen(null), [])
+  const dismiss = useCallback(() => setOpen(null), [setOpen])
   useDismiss(open !== null, wrapRef, dismiss)
   const close = (restoreFocus: boolean) => {
     setOpen(null)
     if (restoreFocus) buttonRef.current?.focus()
   }
-  const { onMenuOpen, ...draftList } = drafts
   const { nameRef, probeRef, shown } = useNameFit(fileName)
 
   return (
@@ -86,7 +89,7 @@ export function FileMenu({ fileName, pageCount, items, drafts }: {
               aria-checked={item.checked} disabled={item.disabled} reason={item.lock ?? null}
               aria-description={item.detail} aria-keyshortcuts={item.keys?.aria}
               onClick={() => {
-                if (item.drafts) { onMenuOpen(); setOpen('drafts'); return }
+                if (item.drafts) { setOpen('drafts'); return }
                 close(true)
                 item.onSelect()
               }}>

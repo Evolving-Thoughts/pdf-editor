@@ -116,6 +116,7 @@
 
 .draft-menu-message {
   margin: 6px 8px;
+  color: var(--ink2);
 }
 
 .draft-badge {
@@ -157,9 +158,9 @@
 
 
 
-.hint {
-  margin: 64px auto;
-}
+/* A line above the pages; alone in an empty work area it takes its room. */
+.hint { margin: 10px auto; }
+.hint-alone { margin-block: 64px; }
 
 .error {
   margin: 16px;

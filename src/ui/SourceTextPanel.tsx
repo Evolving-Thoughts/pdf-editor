@@ -15,7 +15,7 @@ import { liveBlock, liveFont } from '../core/sourceText/editModel'
 import type { EditFont, EditModel, LiveFont } from '../core/sourceText/editModel'
 import { donorsFor, NO_SEARCH, searchPhase, unsearched } from '../core/sourceText/glyphSearch'
 import { substituteSuggestion } from '../core/sourceText/substitute'
-import { caretStops, hitOffset, inlineLayout } from '../core/sourceText/inlineLayout'
+import { caretStops, hitOffset, inlineLayout, shownLines } from '../core/sourceText/inlineLayout'
 import type { InlineView } from '../core/sourceText/inlineLayout'
 import { blockIdentity, limitsOf as limitsWithRoom, pushedLimits, pushWay, unionBox } from '../core/sourceText/paragraphCheck'
 import { fragmentKey, keyOf, splitKey, type ReadingProblem, type SessionScreen, type SourceTextSession, type SourceWorker } from '../core/sourceText/session'
@@ -544,7 +544,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   function laidOver(stage: Stage) {
     if (!model || !active || !current || stale || !baseView || !page) return
     const area = unionBox(model.space.own.map(i => current.rects[i])) ?? unionBox(model.slots)!
-    const lines = baseView.lines.map(l => baseView.glyphs.slice(l.from, l.to).map((g, k) => (g.char === '­' ? (k === l.to - l.from - 1 ? '-' : '') : g.char)).join('').trimEnd())
+    const lines = shownLines(baseView, activeText)
     const fontName = baseView.glyphs.find(g => g.char.trim())?.font.name ?? ''
     const overlays = coverOverlays({ pageId, lines, size: model.size, fontName, left: baseView.lines[0].left, firstBaseline: baseView.lines[0].baseline, area, frame: page, fill: hexColor(pageBackground(stage.canvas, model.slots, stage.size)) })
     const key = active.key
@@ -925,7 +925,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
             onPush={() => { if (ways.push?.available && ways.push.shift && ways.push.moved) setWay({ kind: 'push', key: active.key, text: activeText, shift: ways.push.shift, moved: ways.push.moved }) }}
             onTextbox={() => laidOver(stage)} onShorter={backToText} />}
           {active && model && substitute && !previewing && <SubstitutePopover style={placeBeside(stage, paragraphBox(model, view), 320)} chars={substitute.chars} suggestion={substitute.suggestion}
-            onApply={() => { if (substitute.suggestion) takeSubstitute(model, substitute.suggestion.text) }} onBack={backToText} />}
+            onApply={() => { if (substitute.suggestion) takeSubstitute(model, substitute.suggestion.text) }} onTextbox={() => laidOver(stage)} onBack={backToText} />}
           {stateChips(stage, margin)}
         </> }}
       </PdfPreview>}

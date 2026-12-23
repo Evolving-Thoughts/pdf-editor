@@ -199,8 +199,9 @@ kopieren. Scan-Seiten erklären, dass sie keine Textebene haben.
 
 XFA-Bearbeitung, PDF-JavaScript, Formularberechnungen, OCR und neue kryptografische
 Signaturen gehören nicht zum MVP. Nicht unterstützte Formularbestandteile werden
-nicht ausgeführt; vorhandene XFA-Daten werden, soweit vom Exportpfad unterstützt,
-erhalten. Neben Helvetica, Times und Courier stehen **Noto Sans**, **Noto Serif**,
+nicht ausgeführt. Trägt ein Formular neben gewöhnlichen Feldern XFA, fragt die App beim
+Öffnen, ob sie das XFA in der Arbeitskopie weglassen soll, damit sich die Felder ausfüllen
+lassen; sonst bleibt es, soweit vom Exportpfad unterstützt, erhalten. Neben Helvetica, Times und Courier stehen **Noto Sans**, **Noto Serif**,
 **Carlito**, **Lato**, **EB Garamond**, **Roboto Mono** und **Caveat** zur Verfügung.
 Alle bieten Normal und Fett; bis auf Caveat auch Kursiv und Fett-Kursiv.
 Caveat hat keinen nativen kursiven Schnitt: Beim Wechsel zu Caveat wird Kursiv

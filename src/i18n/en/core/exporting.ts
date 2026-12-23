@@ -22,6 +22,7 @@ const BURNED: Record<BurnedKind, [string, string]> = {
 }
 
 const LABELS: Record<StructureKind, string> = {
+  hiddenLayers: 'Hidden layers',
   signature: 'Digital signature',
   activeContent: 'Built-in actions',
   attachments: 'Attached files',
@@ -32,6 +33,7 @@ const LABELS: Record<StructureKind, string> = {
 }
 
 const ABOUT: Record<StructureKind, string> = {
+  hiddenLayers: 'Layers (optional content) that may be switched off on screen, when printing or when the file opens. Many programs can switch them on again.',
   signature: 'A digital signature is a seal of authenticity in the file. It confirms that nothing has changed since signing, and any change makes it invalid. Visible signatures on the page stay.',
   activeContent: 'Built-in actions are small programs in the PDF (JavaScript, launch and media actions), such as buttons that calculate or send something. The editor never runs them.',
   attachments: 'A PDF can contain other files, such as a spreadsheet or an image (embedded files).',
@@ -48,10 +50,12 @@ export const exportingCore: typeof De = {
   'export.unavailable': 'Export is not available right now.',
   'export.redactionsPending': 'Apply or discard the pending redactions first; they are not safely removed yet.',
   'export.changedSinceCheck': 'The document has changed since the check. Please open the export again.',
+  'export.printFailed': 'The browser did not open the print dialog. Download the PDF and print it from another program.',
   'export.changedDuring': 'The document changed during the export. Please export again.',
   'export.fieldUnsupported': name => `The form field “${name}” is not supported yet.`,
   'export.fieldNotDrawn': 'A form field cannot be drawn as fixed page content: its position in the file cannot be read. Turn off “Reduce forms” to keep the fields fillable; your changes are kept.',
-  'export.fieldFont': 'A form value cannot be shown in the supported standard PDF font. Please check for special characters; your changes are kept.',
+  'export.fieldCharacters': (field, characters) => `The form field “${field}” contains characters that no font in the app can draw: ${characters}. Please change them there; your changes are kept.`,
+  'export.fieldNotShown': field => `The value in the form field “${field}” cannot be shown. Please change it there; your changes are kept.`,
   'export.formSource': 'The form’s source data is missing.',
   'export.xfaForm': 'XFA form',
   'export.clipInvalid': 'A cropped annotation has no valid appearance.',
@@ -76,6 +80,7 @@ export const exportingCore: typeof De = {
   'export.check.activeDropped': 'Built-in actions, such as buttons that calculate or send something, are dropped because pages have changed.',
   'export.check.activeKept': 'Built-in actions (JavaScript): stay in the file. The editor does not run them.',
   'export.check.outlineKeptWhere': 'Bookmarks: kept as long as their target pages stay in the document.',
+  'export.check.hiddenLayers': 'This PDF may contain hidden layers that you do not see here. There too, only what lies under your areas is redacted; the rest stays in the file and may appear when printed or in other programs.',
   'export.check.outlineLost': 'Bookmarks are lost because pages have changed.',
   'export.check.outlineKept': 'Bookmarks: kept.',
   'export.check.tagsLost': 'The reading aid for screen readers is lost because pages have changed.',
@@ -148,6 +153,9 @@ export const exportingCore: typeof De = {
   'export.plan.raster': (pages, reason) => pages.length === 1
     ? `Page ${numbers(pages)} becomes an image: ${sayRedaction(reason)} Text on this page can no longer be selected or searched afterwards.`
     : `Pages ${numbers(pages)} become images: ${sayRedaction(reason)} Text on these pages can no longer be selected or searched afterwards.`,
+  'export.plan.rasterFields': pages => pages.length === 1
+    ? `Form fields on page ${numbers(pages)} can no longer be filled in afterwards.`
+    : `Form fields on pages ${numbers(pages)} can no longer be filled in afterwards.`,
   'export.summary.pages': count => count === 1 ? '1 page redacted' : `${count} pages redacted`,
   'export.summary.burned': count => count === 1 ? '1 addition written into the page' : `${count} additions written into the page`,
   'export.page': number => `Page ${number}`,

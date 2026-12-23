@@ -120,6 +120,23 @@ describe('Suche als Sitzung (T34.4)', () => {
     expect(search.redaction()).toMatchObject({ open: [], all: 'allMarked', one: 'alreadyMarked' })
   })
 
+  it('„n Bereiche vorgemerkt“ goes once the areas are applied, undone or changed', async () => {
+    search.show(doc)
+    await ready()
+    search.setQuery('miete')
+    const mark = () => search.redact(search.redaction().open, targets => {
+      const added = redactionMarks(state.redactions ?? [], targets, 'black')
+      change({ redactions: [...(state.redactions ?? []), ...added] })
+      return added.length
+    })
+    mark()
+    expect(search.state.marked).not.toBeNull()
+    change({ redactions: [] })
+    expect(search.state.marked).toBeNull()
+    mark()
+    expect(search.state.marked).not.toBeNull()
+  })
+
   it('hits only in textboxes cannot be marked from the search', async () => {
     state = { ...state, overlays: [box('Miete')] }
     search.show(documentOf([[], []]))

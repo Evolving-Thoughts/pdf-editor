@@ -24,7 +24,7 @@ const T = {
   /** Lines shorter than this are not lines on a scan (letters have strokes too). */
   scanRun: 7,
   checkbox: { min: 5, max: 20, aspect: 1.45 },
-  cell: { minWidth: 24, minHeight: 9, maxHeight: 60 },
+  cell: { minWidth: 24, minHeight: 9, maxHeight: 60, lineUnder: 1.2 },
   /** Room a field over a line gets, and the least it needs. */
   lineField: { height: 18, least: 8 },
   /** How far a caption may stand from its field. */
@@ -290,8 +290,11 @@ export function suggestFields({ size, mask, words: allWords, fills = [], avoid =
     let rect: Rect | null = inset(cell, 1.5), caption: Word[]
     if (within.length) {
       rect = null
+      if (!named(within)) continue // „800,00 €“, „1“: a value, no caption.
       const lowest = Math.max(...within.map(word => word.bottom)), rightmost = Math.max(...within.map(word => word.right))
-      if (cell.bottom - lowest >= T.cell.minHeight && lowest < cell.top + height(cell) * 0.55) rect = inset({ ...cell, top: lowest }, 1.5)
+      // Room for a line of its own under the caption; the padding under a value in a table of data is less.
+      const line = Math.max(...within.map(height)) * T.cell.lineUnder
+      if (cell.bottom - lowest >= Math.max(T.cell.minHeight, line) && lowest < cell.top + height(cell) * 0.55) rect = inset({ ...cell, top: lowest }, 1.5)
       else if (/:\s*$/u.test(text(within)) && cell.right - rightmost >= T.cell.minWidth + 6 && rightmost < cell.left + width(cell) * 0.6) rect = inset({ ...cell, left: rightmost + 2 }, 1.5)
       caption = within
     } else caption = cellCaption(cell, cells, inside, words)

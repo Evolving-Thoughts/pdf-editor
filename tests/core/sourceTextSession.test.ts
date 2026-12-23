@@ -524,6 +524,43 @@ describe('reading, the fragment check and the glyph search belong to the session
 describe('T35.1: a changed fragment is open work', () => {
   const setup = (options: { confirm?: boolean } = {}) => setupWith({ ...options, known: false })
 
+  test('typed into the field and not taken yet: loose text, told to whoever listens, until it is taken or gone', () => {
+    const { session } = setup()
+    let told = 0
+    session.subscribe(() => { told += 1 })
+    expect(session.looseText).toBe(false)
+    session.setFragmentOpen(FRAGMENT)
+    expect(session.looseText).toBe(true)
+    expect(told).toBe(1)
+    session.setFragmentOpen(FRAGMENT)
+    expect(told).toBe(1)
+    session.setFragmentOpen(null)
+    expect(session.looseText).toBe(false)
+    expect(told).toBe(2)
+  })
+
+  test('typing on in the field after agreeing to leave without it: it counts again', async () => {
+    const { session } = setup()
+    session.setFragmentOpen(FRAGMENT)
+    expect(await session.mayLeave()).toBe(true)
+    expect(session.looseText).toBe(false)
+    session.typeFragment(FRAGMENT)
+    expect(session.looseText).toBe(true)
+  })
+
+  test('a display error takes the panel away: paragraph drafts wait for the next opening, only the field is lost', () => {
+    const { session, screen } = setup()
+    session.edit(KEY, 'Neuer Text', 'Alter Text', { start: 10, end: 10 })
+    session.setFragmentOpen(FRAGMENT)
+    expect(session.survive()).toEqual({ field: true })
+    session.detach(screen)
+    expect(session.looseText).toBe(false)
+    expect(session.keptDrafts).toEqual({ [KEY]: 'Neuer Text' })
+    session.open('p1', screen)
+    expect(session.state.drafts.drafts).toEqual({ [KEY]: 'Neuer Text' })
+    expect(session.survive()).toEqual({ field: false })
+  })
+
   test('C1: finishing while its check runs waits for it; refused, it asks before the change goes', async () => {
     const { session, worker, questions, log } = setup({ confirm: false })
     session.setFragmentOpen(FRAGMENT)

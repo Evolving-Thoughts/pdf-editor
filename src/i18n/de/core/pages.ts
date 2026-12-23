@@ -190,6 +190,7 @@ export const pagesCore = {
   'pages.draftImageMissing': 'Im gespeicherten Bearbeitungsstand fehlen Bilddaten.',
   'pages.draftSourceMissing': 'Im gespeicherten Bearbeitungsstand fehlen die Quelldaten einer Seite.',
   'pages.draftPdfMissing': 'Im gespeicherten Bearbeitungsstand fehlt die PDF-Datei.',
+  'pages.draftKept': 'Der Eintrag bleibt in „Zuletzt bearbeitet“.',
   'pages.draftTooNew': 'Dieser Bearbeitungsstand wurde mit einer neueren Version gespeichert. Bitte die Seite neu laden.',
 
   // Scanning (core/scan/*, T39.10)

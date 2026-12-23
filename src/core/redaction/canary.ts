@@ -2,6 +2,7 @@
 import { PDFArray, PDFDict, PDFHexString, PDFName, PDFRawStream, PDFString, type PDFDocument, type PDFObject } from 'pdf-lib'
 import { nameOf } from './fonts'
 import type { StreamText } from './paint'
+import { isCollection, isContentName, isGlyphName, isPdfName, isTypeface, withoutCMapFrame, withoutFormatWords } from './pdfVocabulary'
 import { decodeStream, latin1, VerifyError } from './streams'
 import type { VerifyCanaries, VerifyFinding } from './types'
 
@@ -32,14 +33,20 @@ function binary(stream: PDFRawStream, fontFiles: Set<PDFRawStream>) {
 /** A name of an object: structure (a dictionary key, or a name under a structural key such as /Type), a real form field's name
  *  (/T), or a value (/V /Positiv, /AS, a name under any other key). A value is what the file says: a redacted one is found. */
 interface Name { raw?: string; text: string; kind: 'key' | 'field' | 'value' }
+/** A name of the PDF language itself; a glyph's name counts only where a font lists glyphs, a typeface's only where a font is named. */
+const ofFormat = (text: string, key: string) => isPdfName(text) || (key === 'Differences' && isGlyphName(text)) || ((key === 'BaseFont' || key === 'FontName') && isTypeface(text))
+/** The strings in which a font names a character collection or its typeface. */
+const formatString = (dict: PDFDict, key: string, text: string) =>
+  (key === 'Registry' || key === 'Ordering') && dict.has(PDFName.of('Supplement')) && isCollection(text) ||
+  key === 'FontFamily' && nameOf(dict.lookup(PDFName.of('Type'))) === 'FontDescriptor' && isTypeface(text)
 /** What one object holds: byte strings, Unicode text, and names with their bytes. */
 interface Found { raw: string[]; text: string[]; names: Name[] }
 /** What the parsed file says about its dictionaries: the form fields of its AcroForm tree (a comment's /T is its author, a
  *  page tree's or a name tree's /Kids makes no field) and the appearance-state dictionaries, whose keys are field values. */
-interface Scope { fields: Set<PDFDict>; states: Set<PDFDict>; content: Set<PDFRawStream> }
-const EMPTY_SCOPE: Scope = { fields: new Set(), states: new Set(), content: new Set() }
+interface Scope { fields: Set<PDFDict>; states: Set<PDFDict>; content: Set<PDFRawStream>; cmaps: Set<PDFRawStream>; glyphs: Set<PDFDict>; structural: boolean }
+const emptyScope = (structural: boolean): Scope => ({ fields: new Set(), states: new Set(), content: new Set(), cmaps: new Set(), glyphs: new Set(), structural })
 function scopeOf(doc: PDFDocument): Scope {
-  const scope: Scope = { fields: new Set(), states: new Set(), content: new Set() }, context = doc.context
+  const scope = emptyScope(true), context = doc.context
   const field = (value: PDFObject | undefined, depth = 0) => {
     const dict = value === undefined ? undefined : context.lookup(value)
     if (!(dict instanceof PDFDict) || scope.fields.has(dict) || depth > 32) return
@@ -50,7 +57,7 @@ function scopeOf(doc: PDFDocument): Scope {
   const form = doc.catalog.lookup(PDFName.of('AcroForm'))
   const fields = form instanceof PDFDict ? form.lookup(PDFName.of('Fields')) : undefined
   if (fields instanceof PDFArray) for (const item of fields.asArray()) field(item)
-  const stream = (value: PDFObject | undefined) => { const found = value === undefined ? undefined : context.lookup(value); if (found instanceof PDFRawStream) scope.content.add(found) }
+  const stream = (value: PDFObject | undefined, to = scope.content) => { const found = value === undefined ? undefined : context.lookup(value); if (found instanceof PDFRawStream) to.add(found) }
   const visit = (value: PDFObject | undefined, depth = 0) => {
     if (value === undefined || depth > 32) return
     if (value instanceof PDFArray) { for (const item of value.asArray()) visit(item, depth + 1); return }
@@ -60,11 +67,12 @@ function scopeOf(doc: PDFDocument): Scope {
     const type = nameOf(value.lookup(PDFName.of('Type')))
     if (type === 'Page') {
       const contents = value.lookup(PDFName.of('Contents'))
-      if (contents instanceof PDFArray) contents.asArray().forEach(stream); else stream(value.get(PDFName.of('Contents')))
+      if (contents instanceof PDFArray) contents.asArray().forEach(item => stream(item)); else stream(value.get(PDFName.of('Contents')))
     }
+    if (type === 'Font') stream(value.get(PDFName.of('ToUnicode')), scope.cmaps)
     if (type === 'Font' && nameOf(value.lookup(PDFName.of('Subtype'))) === 'Type3') {
       const procs = value.lookup(PDFName.of('CharProcs'))
-      if (procs instanceof PDFDict) for (const [, proc] of procs.entries()) stream(proc)
+      if (procs instanceof PDFDict) { scope.glyphs.add(procs); for (const [, proc] of procs.entries()) stream(proc) }
     }
     for (const [, item] of value.entries()) visit(item, depth + 1)
   }
@@ -80,18 +88,18 @@ function scopeOf(doc: PDFDocument): Scope {
 /** Keys whose name values come from the format's own vocabulary (/Type /Page, /Subtype /Text, /BaseFont /Helvetica,
  *  /Filter, /S /GoTo): structure like a key. Every other key, known to carry content (/V, /AS, /Opt, /D) or unknown, makes
  *  its name values values, which are searched. */
-const STRUCTURE_VALUES = new Set(['Type', 'Subtype', 'S', 'FT', 'Filter', 'ColorSpace', 'CS', 'Alternate', 'BaseFont', 'FontName',
+const STRUCTURE_VALUES = new Set(['FontStretch', 'Type', 'Subtype', 'S', 'FT', 'Filter', 'ColorSpace', 'CS', 'Alternate', 'BaseFont', 'FontName',
   'Encoding', 'BaseEncoding', 'CIDToGIDMap', 'BM', 'Intent', 'SMask', 'TR', 'TR2', 'BG', 'BG2', 'UCR', 'UCR2', 'Trapped',
   'PageLayout', 'PageMode', 'NonFullScreenPageMode', 'Direction', 'PrintScaling', 'Duplex', 'Tabs', 'Version', 'CFM', 'SubFilter'])
 function walk(value: PDFObject | undefined, scope: Scope, found: Found, depth = 0, parentKey = '') {
   if (depth > 32 || value === undefined) return
   if (value instanceof PDFString || value instanceof PDFHexString) { found.raw.push(bytesToString(value.asBytes())); try { found.text.push(value.decodeText()) } catch { /* raw bytes are searched */ } }
-  else if (value instanceof PDFName) { if (!isGeneratedName(value.decodeText())) found.names.push({ text: value.decodeText(), kind: STRUCTURE_VALUES.has(parentKey) ? 'key' : 'value' }) }
+  else if (value instanceof PDFName) { if (!isGeneratedName(value.decodeText()) && !(scope.structural && (STRUCTURE_VALUES.has(parentKey) || parentKey === 'Differences') && ofFormat(value.decodeText(), parentKey))) found.names.push({ text: value.decodeText(), kind: STRUCTURE_VALUES.has(parentKey) ? 'key' : 'value' }) }
   else if (value instanceof PDFArray) for (const item of value.asArray()) walk(item, scope, found, depth + 1, parentKey)
   else if (value instanceof PDFDict) {
     const field = scope.fields.has(value), states = scope.states.has(value)
     for (const [key, item] of value.entries()) {
-      if (!isGeneratedName(key.decodeText())) found.names.push({ text: key.decodeText(), kind: states ? 'value' : 'key' })
+      if (!isGeneratedName(key.decodeText()) && !(scope.structural && !states && ofFormat(key.decodeText(), scope.glyphs.has(value) ? 'Differences' : ''))) found.names.push({ text: key.decodeText(), kind: states ? 'value' : 'key' })
       if (field && key.decodeText() === 'T' && (item instanceof PDFString || item instanceof PDFHexString)) {
         let text: string
         try { text = item.decodeText() } catch { walk(item, scope, found, depth + 1); continue }
@@ -100,14 +108,15 @@ function walk(value: PDFObject | undefined, scope: Scope, found: Found, depth = 
         found.names.push({ raw: bytesToString(item.asBytes()), text, kind: 'field' })
         continue
       }
+      if (scope.structural && item instanceof PDFString && formatString(value, key.decodeText(), item.asString())) continue
       walk(item, scope, found, depth + 1, key.decodeText())
     }
   }
 }
 const squeeze = (text: string) => text.replace(/\s+/g, '').toLocaleLowerCase('de')
 const decodeName = (name: string) => name.replace(/#([\da-f]{2})/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16)))
-/** Content with the whole names that are `word` blanked, outside strings only: what a string shows is always searched. */
-function withoutName(content: string, word: string): string {
+/** Content with the whole names that are `word` or belong to the operators of a content stream blanked, outside strings only: what a string shows is always searched. */
+function withoutName(content: string, word?: string): string {
   let out = '', i = 0
   while (i < content.length) {
     const c = content[i]
@@ -126,7 +135,8 @@ function withoutName(content: string, word: string): string {
     if (c === '/') {
       let j = i + 1
       while (j < content.length && !/[\s\0/[\]<>(){}%]/.test(content[j])) j++
-      out += squeeze(decodeName(content.slice(i + 1, j))) === word ? '/' : content.slice(i, j); i = j; continue
+      const name = decodeName(content.slice(i + 1, j))
+      out += word !== undefined && squeeze(name) === word || isContentName(name) ? '/' : content.slice(i, j); i = j; continue
     }
     out += c; i++
   }
@@ -140,6 +150,24 @@ const withoutFieldName = (file: string, word: string) => file.replace(/\/T\s*(\(
   } catch { return all }
 })
 
+/**
+ * Drawing instructions with the brackets blanked that only delimit a literal string (`(zu Hause) Tj`): they are notation,
+ * and a word read as „(zu“ would match every string that starts with „zu“. Brackets that belong to a string's text stay,
+ * escaped (`\(zu`) or balanced inside it (`(bis (zu Hause))`), and so do those in a comment. Only for content streams:
+ * elsewhere (XMP, leftovers in the file) a bracket is text.
+ */
+export function withoutDelimiters(content: string): string {
+  let out = '', depth = 0, from = 0
+  for (let i = 0; i < content.length; i++) {
+    const c = content[i]
+    if (depth && c === '\\') i++
+    else if (!depth && c === '%') { while (i + 1 < content.length && content[i + 1] !== '\n' && content[i + 1] !== '\r') i++ }
+    else if (c === '(' ? depth++ === 0 : c === ')' && depth > 0 && --depth === 0) { out += content.slice(from, i) + '\0'; from = i + 1 }
+  }
+  return out + content.slice(from)
+}
+const BRACKET = /[()]/
+
 export function checkCanaries(doc: PDFDocument, file: Uint8Array, canaries: VerifyCanaries, texts: readonly StreamText[]): VerifyFinding[] {
   const words = deriveCanaries(canaries.texts), codes = (canaries.codes ?? []).filter(c => c.length >= 3).map(c => bytesToString(c))
   const forms = words.map(word => [...new Set([[...word].every(c => c.charCodeAt(0) < 256) ? word : '', utf16(word), utf8(word)].filter(Boolean))])
@@ -150,7 +178,7 @@ export function checkCanaries(doc: PDFDocument, file: Uint8Array, canaries: Veri
   /** Words that are a key or a real field's name in the parsed file: only these occurrences are structure and left out. A key
    *  is also blanked as a whole name in content streams and leftovers, a field name as /T in leftovers; any other word, and a
    *  word that is only a value somewhere, is searched as before (a tag in a stream, /T of an old comment, /V /Positiv). */
-  const scope = canaries.structural ? scopeOf(doc) : EMPTY_SCOPE
+  const scope = canaries.structural ? scopeOf(doc) : emptyScope(false)
   const keys = new Set<string>(), fieldNames = new Set<string>()
   if (canaries.structural) {
     const all: Found = { raw: [], text: [], names: [] }
@@ -168,9 +196,11 @@ export function checkCanaries(doc: PDFDocument, file: Uint8Array, canaries: Veri
    *  and field names, searched like both unless exempt; `content`: decoded streams; in content streams (`blank`) a key's whole
    *  names are blanked per word. */
   const search = (object: string, bytes: readonly string[], decoded: readonly string[], minimum = 0, names: Found['names'] = [], content: readonly string[] = [], blank = false) => {
+    const plain = blank ? content.map(text => withoutName(text)) : content
     for (const [index, variants] of forms.entries()) {
       const counted = names.filter(name => !exempt(name, index))
-      const own = blank && keyWord[index] ? content.map(text => withoutName(text, squeezed[index])) : content
+      const named = blank && keyWord[index] ? content.map(text => withoutName(text, squeezed[index])) : plain
+      const own = blank && BRACKET.test(words[index]) ? named.map(withoutDelimiters) : named
       if (variants.some(v => v.length >= minimum && (bytes.some(b => b.includes(v)) || own.some(b => b.includes(v)) || counted.some(n => n.raw?.includes(v))))
         || words[index].length >= minimum && (decoded.some(d => d.includes(words[index])) || counted.some(n => n.text.includes(words[index])))) report(object, index)
     }
@@ -187,7 +217,8 @@ export function checkCanaries(doc: PDFDocument, file: Uint8Array, canaries: Veri
     if (object instanceof PDFRawStream && !binary(object, fontFiles)) {
       try {
         const decoded = decodeStream(object)
-        content.push(withoutGeneratedNames(latin1(decoded.bytes)))
+        const text = withoutGeneratedNames(latin1(decoded.bytes))
+        content.push(scope.cmaps.has(object) ? withoutCMapFrame(text) : text)
       } catch (error) {
         findings.push({ kind: 'unreadable', where, message: error instanceof VerifyError ? error.message : 'Ein Datenstrom ist nicht lesbar.' })
       }
@@ -202,7 +233,7 @@ export function checkCanaries(doc: PDFDocument, file: Uint8Array, canaries: Veri
   for (const stream of texts) search(stream.where, [stream.shown, stream.strings], [stream.text, stream.strings])
   // Leftovers outside the parsed objects (old revisions, garbage): only long patterns, short ones match compressed bytes by chance.
   // With `structural`, a key's whole names and a field's /T are blanked in the file too, each word for itself.
-  const whole = withoutGeneratedNames(latin1(file))
+  const whole = withoutGeneratedNames(canaries.structural ? withoutFormatWords(latin1(file)) : latin1(file))
   if (!canaries.structural) search('Datei', [whole], [], 6)
   else {
     for (const [index] of forms.entries()) {

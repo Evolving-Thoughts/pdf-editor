@@ -251,3 +251,5 @@
   border: 2px solid var(--accent); background: var(--bg); pointer-events: none;
 }
 .redaction-grip:focus-visible { outline: 2px solid var(--accent); border-radius: var(--radius-xs); }
+/* „Drucken …“ prints from this frame: laid out, so the browser loads its PDF viewer, but never seen or clicked. */
+.print-frame { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }

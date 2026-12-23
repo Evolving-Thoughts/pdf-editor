@@ -104,6 +104,18 @@ describe('T39.4: suggestions on a digital form', () => {
     expect(found).toHaveLength(2 + 2 + 6 + 1)
   })
 
+  test('a table that is already filled in asks for nothing; a small caption over free room does', async () => {
+    const doc = await PDFDocument.create(), page = doc.addPage([595, H]), font = await doc.embedFont(StandardFonts.Helvetica)
+    // LibreOffice pads a row like this: about 10 pt stay free under every value.
+    const rows = [['Artikel', 'Menge', 'Betrag'], ['Beratung', '2', '800,00 €']]
+    rows.forEach((row, r) => row.forEach((value, c) => { box(page, 60 + c * 90, 100 + r * 23, 90, 23); write(page, font, value, 64 + c * 90, 102 + r * 23) }))
+    // An amount alone is a value, however much room is left.
+    box(page, 60, 200, 120, 40); write(page, font, '1.234,56', 64, 203)
+    // Forms write the caption small at the top of the box.
+    box(page, 60, 300, 200, 26); write(page, font, 'Familienname', 63, 302, 7)
+    expect((await suggest(await doc.save())).map(s => s.name)).toEqual(['Familienname'])
+  })
+
   test('no suggestions on running text, even inside a page frame', async () => {
     expect(await suggest(await prose())).toEqual([])
   })

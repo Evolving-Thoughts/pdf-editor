@@ -100,11 +100,11 @@ describe('precise redaction end to end', () => {
     expect((await verifyRedaction(outputOf(prepared), f.areas, f.canaries)).findings).toEqual([])
   })
 
-  test('R12: a page with an inline image falls back to its image; the reason is kept on the page', async () => {
-    const f = await fixture('R12'), state = await stateOf(f.bytes, f.areas)
+  test('R14: a page with an image in a format the app cannot rewrite becomes an image; the reason is kept on the page', async () => {
+    const f = await fixture('R14'), state = await stateOf(f.bytes, f.areas)
     const prepared = await prepareRedaction(f.bytes, state, nodeEnv())
-    expect(prepared.plans).toEqual([{ kind: 'raster', pageId: state.pages![0].id, reason: 'inline-image' }])
-    expect(prepared.replacements[0]).toMatchObject({ rotation: 0, unit: 1, redaction: { as: 'raster', reason: 'inline-image' } })
+    expect(prepared.plans).toEqual([{ kind: 'raster', pageId: state.pages![0].id, reason: 'image-filter' }])
+    expect(prepared.replacements[0]).toMatchObject({ rotation: 0, unit: 1, redaction: { as: 'raster', reason: 'image-filter' } })
     expect((await verifyRedaction(outputOf(prepared), f.areas, { texts: [] })).findings).toEqual([])
   })
 

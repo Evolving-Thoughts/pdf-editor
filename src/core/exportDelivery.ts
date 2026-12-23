@@ -3,7 +3,7 @@
 // `requestStart`) and encrypt the same way; only the hand-over differs.
 import { checkExportAbort } from './pdf/compressPdf'
 
-export type Delivery = 'download' | 'share'
+export type Delivery = 'download' | 'share' | 'print'
 
 /** What one hand-over ended in. `dismissed`: the person closed the share sheet, no failure. `needs-gesture`: the browser refused
  *  to open the sheet because the click was too long ago (preparing took time); one more press shares the ready file. */
@@ -16,6 +16,8 @@ export interface DeliveryPorts {
   download(file: ExportFile): void
   /** Opens the share sheet; rejects with AbortError when dismissed. Absent where the browser cannot share files. */
   share?: (file: ExportFile) => Promise<void>
+  /** Opens the browser's print dialog. Absent where the browser cannot print a PDF from a page. */
+  print?: (file: ExportFile, signal: AbortSignal) => Promise<void>
 }
 
 const named = (problem: unknown, name: string) => typeof problem === 'object' && problem !== null && (problem as { name?: unknown }).name === name
@@ -61,6 +63,13 @@ export async function deliverExport(
   const { password, way, signal, hold } = options
   checkExportAbort(signal)
   if (way === 'share' && !ports.share) throw new Error('Teilen ist in diesem Browser nicht möglich.')
+  if (way === 'print') {
+    if (!ports.print) throw new Error('Drucken ist in diesem Browser nicht möglich.')
+    // Paper has no password: the prepared file itself goes to the print dialog and no copy of it is stored.
+    await ports.print(file, signal)
+    checkExportAbort(signal)
+    return 'delivered'
+  }
   // Nothing is awaited before the share sheet when the file is ready: the browser must still see the press.
   let bytes = password === undefined ? file.bytes : hold?.get(file.bytes, password)
   if (bytes === undefined) {

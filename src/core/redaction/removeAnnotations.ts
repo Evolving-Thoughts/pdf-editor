@@ -2,14 +2,15 @@
  * Annotations under an area (T26.3): every annotation whose rectangle touches an
  * area is removed (its popup with it); a form field widget is first flattened
  * into the page, so the walk removes what of its appearance lies in the area and
- * the rest stays visible. Fields outside stay fields. An annotation outside whose
+ * the rest stays as visible as it was. Fields outside stay fields. An annotation outside whose
  * appearance draws into an area, a field viewers rebuild (NeedAppearances) or a
  * field that keeps a widget outside falls back with `annotation-appearance`.
  */
-import { PDFArray, PDFBool, PDFDict, PDFName, PDFNull, PDFNumber, PDFRawStream, PDFRef, PDFStream, type PDFDocument, type PDFObject, type PDFPage } from 'pdf-lib'
+import { PDFArray, PDFBool, PDFDict, PDFHexString, PDFName, PDFNull, PDFNumber, PDFRawStream, PDFRef, PDFStream, PDFString, type PDFDocument, type PDFObject, type PDFPage } from 'pdf-lib'
 import { StreamResources, walk, type PageScope } from './removeContent'
 import { boundsOf, compose, IDENTITY, overlaps, pdfNumber, quad, type Box, type Matrix } from './removeGeometry'
 import { Fallback, fallback } from './removePlan'
+import { contentTokens } from '../sourceText/contentTokens'
 import { CONTENT_LIMIT, decode, latin1 } from './removeStreams'
 import { msg } from '../../i18n'
 
@@ -66,6 +67,12 @@ function fieldOf(widget: PDFDict, ref: PDFObject): { dict: PDFDict; ref: PDFObje
 }
 /** Entries of a field that hold what it shows or says: inherited by its kids, so they stay with any kid that stays. */
 const FIELD_CONTENT = ['V', 'DV', 'TU', 'TM', 'Opt', 'RV', 'AA']
+/** An empty text says nothing: forms made from XFA carry `/V ()` at their root. */
+const saysSomething = (field: PDFDict, key: string) => {
+  const value = field.lookup(PDFName.of(key))
+  if (value instanceof PDFString || value instanceof PDFHexString) return value.asBytes().length > 0
+  return value !== undefined && value !== PDFNull
+}
 /** Whether every widget below `node` is removed (the node itself, or all its kids, all the way down). */
 function allRemoved(node: PDFDict, removed: ReadonlySet<PDFDict>, depth = 0): boolean {
   if (removed.has(node)) return true
@@ -81,14 +88,47 @@ function checkAncestors(field: PDFDict, removed: ReadonlySet<PDFDict>) {
     const parent = field.context.lookup(up)
     if (!(parent instanceof PDFDict) || seen.has(parent)) return fallback('annotation-appearance', msg('redaction.annotation.formFieldCannotRead'))
     seen.add(parent)
-    if (FIELD_CONTENT.some(name => parent.has(PDFName.of(name))) && !allRemoved(parent, removed))
+    if (FIELD_CONTENT.some(key => saysSomething(parent, key)) && !allRemoved(parent, removed))
       fallback('annotation-appearance', msg('redaction.annotation.parentFieldWouldKeepValueOutside'))
     up = parent.get(PDFName.of('Parent'))
   }
 }
 const hasValue = (field: PDFDict) => { const v = field.lookup(PDFName.of('V')); return v !== undefined && v !== PDFNull && v.toString() !== '()' && v.toString() !== '<>' }
 
-export function planAnnotations(page: PDFPage, scope: PageScope, resources: StreamResources): AnnotationPlan {
+/** What the appearance of a field without content can hold at most: many fields of a form look the same then, byte for byte,
+ *  and the other ones are no leftover of the one redacted. */
+function showsNothing(field: PDFDict, widget: PDFDict): boolean {
+  const type = [widget, field].map(dict => dict.lookup(PDFName.of('FT'))?.toString()).find(Boolean)
+  if (type === '/Btn') return widget.lookup(PDFName.of('AS'))?.toString() === '/Off'
+  return (type === '/Tx' || type === '/Ch') && !hasValue(field)
+}
+/** Whether an appearance draws anything but lines and shapes. */
+const drawsText = (form: PDFRawStream) => contentTokens(latin1(decode(form, CONTENT_LIMIT, 'annotation-appearance', 'annotation-appearance')), 0, { length: CONTENT_LIMIT, tokens: 4_000_000 })
+  .some((token, index, all) => token.kind === 'operator' && (['Do', 'BI', 'sh'].includes(token.raw) || ['Tj', 'TJ', "'", '"'].includes(token.raw) && !['<>', '()', '[]'].includes(all[index - 1]?.raw.replace(/\s/g, ''))))
+/** A field shown in several places that holds nothing but its name and tooltip: those belong to the widgets that stay just as
+ *  much, and nothing it shows was under an area. A value, a choice list, a script, or a text that only an appearance shows
+ *  keeps the page from being rewritten. */
+function sharedEmptyField(field: PDFDict): boolean {
+  const kids = field.lookup(PDFName.of('Kids'))
+  if (!(kids instanceof PDFArray) || field.has(PDFName.of('MK')) || field.has(PDFName.of('AP'))) return false
+  for (const kid of kids.asArray()) {
+    const widget = field.context.lookup(kid), look = widget instanceof PDFDict ? widget.lookup(PDFName.of('MK')) : undefined
+    if (!(widget instanceof PDFDict) || widget !== field && [...FIELD_CONTENT, 'Contents'].some(key => saysSomething(widget, key)) || look instanceof PDFDict && ['CA', 'RC', 'AC', 'I', 'RI', 'IX'].some(key => look.has(PDFName.of(key))) || appearances(widget).some(drawsText)) return false
+  }
+  const seen = new Set<PDFDict>()
+  for (let node: PDFObject | undefined = field; node !== undefined; node = node.lookup(PDFName.of('Parent'))) {
+    if (!(node instanceof PDFDict) || seen.has(node)) return false
+    seen.add(node)
+    const own = node
+    if (FIELD_CONTENT.some(key => key !== 'TU' && saysSomething(own, key))) return false
+  }
+  return true
+}
+
+/** `earlier`: widgets already removed from other pages; their fields still list them until the end. */
+export function planAnnotations(page: PDFPage, pageScope: PageScope, resources: StreamResources, earlier: ReadonlySet<PDFRef> = new Set()): AnnotationPlan {
+  // An annotation goes by the whole area, its letters too.
+  const scope: PageScope = { ...pageScope, letters: undefined }
   const context = page.doc.context, annots = page.node.lookup(PDFName.of('Annots'))
   if (annots === undefined) return { draws: '', apply: () => [] }
   if (!(annots instanceof PDFArray)) return fallback('annotation-appearance', msg('redaction.annotation.annotationsPageCannotRead'))
@@ -126,17 +166,29 @@ export function planAnnotations(page: PDFPage, scope: PageScope, resources: Stre
     if (need instanceof PDFBool && need.asBoolean()) fallback('annotation-appearance', msg('redaction.annotation.fieldsRedrawnByViewer'))
     for (const { annot, ref } of widgets) {
       const field = fieldOf(annot, ref)
+      let shared = false
       if (field.dict !== annot) {
         const kids = field.dict.lookup(PDFName.of('Kids'))
-        if (!(kids instanceof PDFArray) || kids.asArray().some(k => !removed.has(context.lookup(k) as PDFDict))) fallback('annotation-appearance', msg('redaction.annotation.fieldWouldKeepValueOutsideArea'))
+        const stays = !(kids instanceof PDFArray) || kids.asArray().some(k => !removed.has(context.lookup(k) as PDFDict) && !(k instanceof PDFRef && earlier.has(k)))
+        if (stays && !(kids instanceof PDFArray && ref instanceof PDFRef && kids.asArray().includes(ref) && sharedEmptyField(field.dict)))
+          fallback('annotation-appearance', msg('redaction.annotation.fieldWouldKeepValueOutsideArea'))
+        shared = stays
       }
-      checkAncestors(field.dict, removed)
-      if (!fields.some(f => f.dict === field.dict)) fields.push(field)
+      if (!shared) {
+        checkAncestors(field.dict, removed)
+        if (!fields.some(f => f.dict === field.dict)) fields.push(field)
+      }
       if (flags(annot) & (2 | 32)) continue
       const shown = shownAppearance(annot)
       if (!shown) { if (hasValue(field.dict)) fallback('annotation-appearance', msg('redaction.annotation.fieldWithValueHasNoAppearance')); continue }
-      const matrix = appearanceMatrix(context.lookup(shown) as PDFRawStream, rectOf(annot))
-      draws.push(`q ${matrix.map(pdfNumber).join(' ')} cm /${resources.add('XObject', shown)} Do Q`)
+      if (showsNothing(field.dict, annot)) (scope.frames ??= new Map()).set(shown, rectOf(annot))
+      const form = context.lookup(shown) as PDFRawStream, matrix = appearanceMatrix(form, rectOf(annot))
+      // An appearance is a form by definition; drawn as page content it has to say so itself (the I-9 leaves it out).
+      if (!form.dict.has(PDFName.of('Subtype'))) form.dict.set(PDFName.of('Subtype'), PDFName.of('Form'))
+      const drawn = `q ${matrix.map(pdfNumber).join(' ')} cm /${resources.add('XObject', shown)} Do Q`
+      // A field on a layer stays on it: one the viewer hides must not become visible as page content.
+      const layer = annot.get(PDFName.of('OC'))
+      draws.push(layer ? `/OC /${resources.add('Properties', layer instanceof PDFRef ? layer : context.register(layer))} BDC ${drawn} EMC` : drawn)
     }
   }
   scope.counts.annotations += [...removed].filter(a => a.lookup(PDFName.of('Subtype'))?.toString() !== '/Popup').length

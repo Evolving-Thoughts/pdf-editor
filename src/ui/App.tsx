@@ -11,18 +11,15 @@ import { loadSingleKeys, saveSingleKeys, type SingleKeySetting } from './shortcu
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { HelpPanel } from './HelpPanel'
 import { OpenHelpContext } from './helpContext'
-import { holdTextSelection, type HeldSelection } from './objectFocus'
 import { lockReason, type LockedAction, type PendingPageChange } from '../core/locks'
 import { useLockHint } from './useLockHint'
 import { ToolSwitchNote } from './ToolSwitchNote'
 import { TooltipLayer } from './TooltipLayer'
-import { browserStorage, loadRecentTool, saveRecentTool } from './recentTool'
-import { checkedSignature } from '../core/pdf/signedSources'
+import { browserStorage } from './recentTool'
 import { leaveFailure } from '../core/pdf/openFailure'
 import { LeaveFailedError } from '../core/documentSwitch'
 import { PasswordDialog } from './PasswordDialog'
 import { SearchWindow } from './SearchWindow'
-import { measureLine } from './measureLine'
 import { useClipboard } from './useClipboard'
 import { useTextRedaction } from './useTextRedaction'
 import { useHelp } from './useHelp'
@@ -33,16 +30,12 @@ import { useImageImport } from './useImageImport'
 import { useConfirm, usePasswordRequest } from './useQuestions'
 import { useEditorKeys } from './useEditorKeys'
 import { useShortcutKeys } from './useShortcutKeys'
-import { loadWholeWords, saveWholeWords } from './searchPreference'
 import { loadWordKeep, saveWordKeep } from './wordKeepPreference'
 import type { Redaction } from '../core/redactions'
 import { PageCarryContext, usePageCarryFor } from './carryDrag'
-import { prepareRedaction } from '../core/pdf/redactDocument'
-import { browserRedactionEnv } from '../core/pdf/redactionEnv'
 import { NO_TEXT as NO_DOCUMENT_TEXT, textOf } from '../core/textCache'
 import { RedactionBar } from './RedactionBar'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
-import { Workspace } from '../core/workspace'
 import { FoilPanel, TypedFoilPanel } from './FoilPanel'
 import { useFoilPanel } from './useFoilPanel'
 import { isLifted } from '../core/foilLift'
@@ -52,26 +45,22 @@ import { useKeysAtHand, usePhoneLayout } from './device'
 import { useFocusAcrossLayouts } from './useFocusAcrossLayouts'
 
 /** Where the page rail gives its room to the open foil panel (app.css). */
-import { loadPdf } from '../core/pdf/loadPdf'
-import { pagesPorts } from './pagesFlow'
 import { commandForTool } from './tools'
 import { ScanDialog } from './ScanDialog'
 import { TablePanel } from './TablePanel'
-import { withDevHooks } from './devHooks'
+import { CrashHook } from './devHooks'
+import { NO_SCREEN, type AppCore } from './appCore'
 import { PagesManager } from './PagesManager'
 import { pageSize } from '../core/pages'
 import { focusOn, goalElement } from './focusGoal'
 import { documentReplaced } from './focusWhenShown'
 import { focusGoalOf, type FocusGoal } from '../core/focusGoal'
-import { Latest } from './latest'
-import { fieldsRefusal } from '../core/formFields/fields'
 import { StartPage } from './StartPage'
+import { earlyWishes } from './earlyWishes'
 import { ConfirmDialog } from './ConfirmDialog'
 import { saveStatus, saveTime } from './saveStatus'
 import { autoSaveFor } from '../core/persistence/autoSave'
 import { manualFor } from '../core/persistence/deviceSave'
-import { SignatureMemory } from '../core/signatureMemory'
-import { broadcastSignatureSignal, vaultSignatureStorage } from '../core/persistence/signatureStore'
 import { useVault } from './useVault'
 import { useAppUpdate } from './useAppUpdate'
 import { workOpen, workStand, type OpenWork } from '../core/pwa/appUpdate'
@@ -91,47 +80,27 @@ import { fileDrop } from '../core/fileDrop'
 import { FilePickers } from './FilePickers'
 import { DocumentDialogs } from './DocumentDialogs'
 import { useToolSettings } from './useToolSettings'
+import { useDocumentState } from './useDocumentState'
 import { useDocumentForms } from './useDocumentForms'
 import { useLockNote } from './useLockNote'
 import { SaveLine } from './SaveLine'
 import { LockNote } from './LockNote'
 import { errorText, sayText, t } from '../i18n'
 import { useLocale } from './useLocale'
-import './app.css'
 
 const NO_MARKS: Redaction[] = []
 
-export default function App() {
+/** The display of the app: what it works on is handed in, so it survives when the display falls (CrashGuard). */
+export default function App({ core }: { core: AppCore }) {
+  const { workspace, signatureMemory, refusedFields } = core
   // The whole interface draws again in the chosen language; no component keeps a text across renders.
   useLocale()
   /** What is selected on the page (T26.16); ids that are gone (deleted, undone) leave it when it is read below. */
   const selectionState = useSelectionState()
   const { selectSingle } = selectionState
-  // Everything this browser keeps lies encrypted in the vault (T39.1).
-  const { vault, leftovers, ask: vaultAsk, requestVault, passkeyKey } = useVault()
-  // The remembered signature of this browser, read again whenever the vault opens or closes.
-  const [signatureMemory] = useState(() => new SignatureMemory(vaultSignatureStorage(vault), broadcastSignatureSignal()))
+  const { vault, leftovers, ask: vaultAsk, requestVault, cancelVaultAsk, passkeyKey } = useVault(core)
   useSyncExternalStore(signatureMemory.subscribe, signatureMemory.getVersion)
   const imageInputRef = useRef<HTMLInputElement>(null)
-  // Set after each render below; a fresh workspace has no document, so no signature answer yet.
-  const [refusedFields] = useState(() => new Latest(fieldsRefusal({ signature: checkedSignature(null, []), xfa: false })))
-  // Every session of the editor lives in the framework-free workspace (ADR-002/ADR-004); React re-renders on their notifications.
-  const [workspace] = useState(() => new Workspace<HeldSelection>({
-    load: withDevHooks(loadPdf),
-    loadOriginal: loadPdf,
-    pages: pagesPorts,
-    search: { measure: measureLine(), wholeWords: { load: () => loadWholeWords(browserStorage()), save: on => saveWholeWords(browserStorage(), on) } },
-    prepareRedaction: (bytes, state, signal, onStep) => prepareRedaction(bytes, state, browserRedactionEnv({ signal }), onStep),
-    mode: {
-      select: id => selectSingle(id),
-      holdTextSelection,
-      savedSignature: () => !!signatureMemory.saved,
-      pickImage: () => imageInputRef.current?.click(),
-      fieldsRefused: () => refusedFields.value,
-      settings: { loadRecent: () => loadRecentTool(browserStorage()), saveRecent: id => { saveRecentTool(browserStorage(), id) } },
-      now: () => performance.now(),
-    },
-  }))
   const { views, store, session, pagesSession, search, sourceText: sourceSession, lift, viewport, mode, pending, objects } = workspace
   useSyncExternalStore(views.subscribe, views.getVersion)
   const storeVersion = useSyncExternalStore(store.subscribe, store.getVersion)
@@ -144,7 +113,7 @@ export default function App() {
   const pageManagerOpen = views.main === 'pages', sourceTextOpen = views.main === 'sourceText', tableOpen = views.main === 'table'
   useSyncExternalStore(search.subscribe, search.getVersion)
   const { request: passwordRequest, epoch: passwordEpoch, ask: askPassword, cancel: cancelPassword } = usePasswordRequest()
-  const { request: confirmRequest, ask: askConfirm } = useConfirm()
+  const { request: confirmRequest, ask: askConfirm, cancel: cancelConfirm } = useConfirm()
   /** Said once after a draft was deleted; the start page also shows it. */
   const [notice, setNotice] = useState<string | null>(null)
   const [focusRecent, setFocusRecent] = useState(0)
@@ -161,6 +130,7 @@ export default function App() {
   const setWordKeep = useCallback((keep: typeof wordKeep) => setWordKeepState(saveWordKeep(browserStorage(), keep)), [])
   const [highlightFields, setHighlightFields] = useState(true)
   const [singleKeys, setSingleKeys] = useState<SingleKeySetting>(() => loadSingleKeys(browserStorage()))
+  const [fileList, setFileList] = useDocumentState<'menu' | 'drafts' | null>(session, null)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const { help, openHelp, closeHelp } = useHelp()
   const {
@@ -225,19 +195,29 @@ export default function App() {
   })
   const redactionBusy = session.running('redacting'), openingFile = session.running('opening')
   const {
-    device, drafts, draftsError, draftsLoaded, manual, autoSave, heldForPages, savePending, saver, forgetDraft,
+    device, drafts, draftsUnreadable, draftsError, draftsLoaded, manual, autoSave, heldForPages, savePending, looseText, saver, forgetDraft,
     pauseSaving, reportDraftProblem, persistActiveDraft, onManualSave: saveOnDevice, onDraftsMenuOpen,
-  } = useDeviceSave(store, session, vault, sourceSession, why => askConfirm(why === 'noVault' ? {
-    title: t.vault.unsavedTitle,
-    message: t.vault.unsavedMessage,
-    confirmLabel: t.vault.unsavedConfirm,
-    danger: true,
-  } : {
-    title: t.app.main.unsavedTitle,
-    message: t.app.main.unsavedMessage,
-    confirmLabel: t.app.main.unsavedConfirm,
-    danger: true,
-  }))
+  } = useDeviceSave(core.device)
+  const { screen } = core
+  useLayoutEffect(() => {
+    screen.set({
+      selectSingle,
+      pickImage: () => imageInputRef.current?.click(),
+      notice: setNotice,
+      confirmUnsaved: why => askConfirm(why === 'noVault' ? {
+        title: t.vault.unsavedTitle,
+        message: t.vault.unsavedMessage,
+        confirmLabel: t.vault.unsavedConfirm,
+        danger: true,
+      } : {
+        title: t.app.main.unsavedTitle,
+        message: t.app.main.unsavedMessage,
+        confirmLabel: t.app.main.unsavedConfirm,
+        danger: true,
+      }),
+    })
+    return () => screen.set(NO_SCREEN)
+  }, [screen, selectSingle, askConfirm])
   /** „Jetzt speichern“ and Strg+S: without an open vault it is set up or unlocked first (T39.1). */
   const onManualSave = useCallback(async () => { if (await requestVault()) await saveOnDevice() }, [requestVault, saveOnDevice])
   // Old drafts moved into the vault belong in „Zuletzt bearbeitet“.
@@ -262,8 +242,8 @@ export default function App() {
   const rail = useMemo(() => railNotes(documentPages, foil, textLocks, sourceTextOpen ? sourceDrafts : null), [foil, documentPages, textLocks, sourceTextOpen, sourceDrafts])
 
   const { onOpenFile, onOpenDraft, onDeleteDraft } = useDraftActions({
-    workspace, vault, saving: { device, drafts, saver, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem },
-    askConfirm, askPassword, cancelPassword, setError, setNotice, setFocusRecent,
+    workspace, claims: useCallback(() => core.claims, [core]), vault, saving: { device, drafts, saver, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem },
+    askConfirm, askPassword, cancelPassword, cancelConfirm, setError, setNotice, setFocusRecent,
   })
 
   const appTitle = t.meta.title
@@ -273,9 +253,8 @@ export default function App() {
   // A focus asked for in the old document does not land in the new one (T37).
   useEffect(() => session.onDocument(documentReplaced), [session])
 
-  // Release the worker document when the app goes away. React may take the effects down and set them up again at once with the
-  // same session (Strict Mode in the dev server, Fast Refresh): only an app still gone after that releases it, so a file chosen
-  // in between still opens (T37).
+  // The display goes away: whoever waits for an answer from one of its dialogs gets the one of a cancelled dialog. Not when React
+  // only takes the effects down and sets them up again (Strict Mode, Fast Refresh).
   const mounted = useRef(0)
   useEffect(() => {
     mounted.current += 1
@@ -284,10 +263,11 @@ export default function App() {
       queueMicrotask(() => {
         if (mounted.current > 0) return
         cancelPassword()
-        workspace.dispose()
+        cancelConfirm()
+        cancelVaultAsk()
       })
     }
-  }, [cancelPassword, workspace])
+  }, [cancelPassword, cancelConfirm, cancelVaultAsk])
 
   const { place, placeByKey } = usePlacing(workspace, { tools, geometry: { zoom, pageElement, scrollerBox, visiblePageIndex }, settle, loadText, original: originalBytes, nativeWidgets, setError, setNotice })
   /** One more problem in the line, after those already said (several pasted files each say theirs). */
@@ -370,10 +350,12 @@ export default function App() {
   const lastSavedAt = drafts.find(draft => draft.id === activeDraftId)?.updatedAt
   const savedTime = lastSavedAt === undefined ? null : saveTime(lastSavedAt)
   const vaultLine = vaultKind === 'open' ? 'open' : vaultKind === 'none' || (vault.state.kind === 'failed' && !vault.state.method) ? 'none' : 'locked'
-  const saveLine = saveStatus({ manual: visibleSave.kind === 'none' ? null : visibleSave.kind, auto: autoSaveFor(autoSave, activeDraftId), time: savedTime, heldForPages, pending: savePending, vault: vaultLine,
+  const saveLine = saveStatus({ manual: visibleSave.kind === 'none' ? null : visibleSave.kind, auto: autoSaveFor(autoSave, activeDraftId), time: savedTime, heldForPages, pending: savePending, loose: looseText, vault: vaultLine,
     edited: exportChange(store.state, store.canUndo, session.draft?.asOpened) !== 'unchanged' })
 
   const documentView = !pageManagerOpen && !sourceTextOpen && !tableOpen
+  // Known without the display too: drawn again after an error, the document stands at this page.
+  useEffect(() => { if (documentView) views.rememberPage(currentPage) }, [documentView, currentPage, views])
   const pageCount = documentPages?.length ?? pdf?.pageCount ?? 0
   // On a touch phone there are no keys to learn; the overview stays reachable with „?“ from a keyboard.
   const showsKeys = keysAtHand
@@ -459,14 +441,27 @@ export default function App() {
     target?.scrollIntoView({ block: 'nearest' })
   }
 
+  /** The list under the file button; the drafts are read again each time they are shown. */
+  const showFileList = (list: 'menu' | 'drafts' | null) => {
+    if (list === 'drafts') onDraftsMenuOpen()
+    setFileList(list)
+  }
+
   /** The save line and its „Details“: in the footer, on phones under the file name in the head (T26.10). */
   const saveStatusLine = pdf && <SaveLine line={saveLine} phone={phoneLayout} vault={vaultLine}
-    onRetry={() => { if (heldForPages) session.retryPages(); else void onManualSave() }} onVault={() => void requestVault()}
+    onRetry={() => { if (heldForPages) session.retryPages(); else void onManualSave() }} onRecent={() => showFileList('drafts')} onVault={() => void requestVault()}
     update={{ ready: appUpdate.state.kind === 'ready', apply: () => void appUpdate.apply() }} />
 
   const helpOpen = help.kind === 'open'
   const helpPanel = helpOpen && <HelpPanel open={help} singleKeys={singleKeys.on} onClose={closeHelp} onShortcuts={() => setShortcutsOpen(true)} />
 
+  // What was asked of the start page while this editor was still loading (Start.tsx).
+  useEffect(() => earlyWishes.follow(wish => {
+    if (wish.kind === 'pdf') void onOpenFile(wish.file)
+    else if (wish.kind === 'refused') setError(t.app.main.dropOnePdf)
+    else if (wish.kind === 'scan') scan.open({ kind: 'new' })
+    else openHelp(wish.topic)
+  }))
   return (
     <OpenHelpContext.Provider value={openHelp}>
     <VaultContext.Provider value={vaultContext}><DetailsContext.Provider value={detailList}>
@@ -488,14 +483,14 @@ export default function App() {
       <TopBar inert={exportDialogOpen || busy} document={barDocument} help={{ open: helpOpen, onOpen: () => { if (helpOpen) closeHelp(); else openHelp(null) } }} searchButtonRef={searchButtonRef} foilButtonRef={foilButtonRef}
         saveStatus={phoneLayout ? saveStatusLine : undefined}
         drafts={{
-          drafts, activeDraftId, loadingDraftId, error: draftsError, onMenuOpen: onDraftsMenuOpen,
+          drafts, unreadable: draftsUnreadable, activeDraftId, loadingDraftId, error: draftsError, open: fileList, onOpen: showFileList,
           onOpenDraft: id => void onOpenDraft(id), onDeleteDraft, onNewPdf: () => fileInputRef.current?.click(),
           vault: vaultLine === 'open' ? undefined : { note: vaultLine === 'none' ? t.vault.noneNote : t.vault.lockedNote,
             action: vaultLine === 'none' ? t.vault.setUp : t.vault.unlock, onAction: () => void requestVault() },
         }}
         inputs={<FilePickers pdf={fileInputRef} image={imageInputRef} onPdf={file => void onOpenFile(file)} onImage={file => void onImportImage(file)} />}
       />
-      {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={chosenMarks[0]?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);pending.recolor(chosenMarks.map(m=>m.id),fill)}} onFillAll={fill=>{setRedactionFill(fill);pending.recolor(redactions.map(m=>m.id),fill)}} pdf={pageBusy?null:pdf} pages={documentPages??[]} selected={chosenMarks.length>0} chosen={chosenMarks.map(m=>m.id)} onRemove={()=>settle(objects.remove(chosenMarks.map(m=>m.id)))} onClear={()=>{pending.clear();mode.settle('select',{select:null})}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} confirming={redaction.phase.kind==='confirming'} onConfirming={open=>pending.confirm(open)} run={redaction.run} plan={redaction.plan} impact={redaction.impact} cut={redaction.cut.count} cutKind={redaction.cut.kind} onCoverLines={coverCutLines} onCoverResidues={()=>pending.coverResidues()} notice={redaction.notice}
+      {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={chosenMarks[0]?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);pending.recolor(chosenMarks.map(m=>m.id),fill)}} onFillAll={fill=>{setRedactionFill(fill);pending.recolor(redactions.map(m=>m.id),fill)}} pdf={pageBusy?null:pdf} pages={documentPages??[]} selected={chosenMarks.length>0} chosen={chosenMarks.map(m=>m.id)} onRemove={()=>settle(objects.remove(chosenMarks.map(m=>m.id)))} onClear={()=>{pending.clear();mode.settle('select',{select:null})}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} confirming={redaction.phase.kind==='confirming'} onConfirming={open=>pending.confirm(open)} run={redaction.run} plan={redaction.plan} impact={redaction.impact} cut={redaction.cut.count} cutKind={redaction.cut.kind} onCoverLines={coverCutLines} onCoverResidues={()=>pending.coverResidues()} onHints={choice=>pending.chooseHints(choice)} notice={redaction.notice}
         onFindWords={() => { if (!searchOpen) openSearch() }} onFindSensitive={() => views.openDialog('sensitive', visiblePageIndex())} wordKeep={wordKeep} onWordKeep={setWordKeep}/>}
       <DocumentNotices workspace={workspace} error={error} signatureMemory={signatureMemory} signed={signatureCheck === 'signed'} />
       <p className="visually-hidden" role="status">{notice}</p>
@@ -504,8 +499,9 @@ export default function App() {
       {pdf && <ToolSwitchNote hint={toolHint} onUndo={undoToolKey} />}
       {pdf && <LockNote shown={lockNote.shown} onMore={() => { lockNote.close(); openHelp('text-aendern') }} onClose={lockNote.close} />}
       <TooltipLayer />
+      {import.meta.env.DEV && <CrashHook views={views} store={store} />}
       {!pdf && <div className="start-body">
-        <StartPage drafts={drafts} draftsLoaded={draftsLoaded} draftsError={draftsError} loadingDraftId={loadingDraftId}
+        <StartPage drafts={drafts} draftsUnreadable={draftsUnreadable} draftsLoaded={draftsLoaded} draftsError={draftsError} loadingDraftId={loadingDraftId}
           openingFile={openingFile} problem={error} notice={notice} focusRecent={focusRecent} onOpenPdf={() => fileInputRef.current?.click()} onCancelOpening={() => session.cancelOpening()}
           onScan={() => scan.open({ kind: 'new' })}
           onOpenDraft={id => void onOpenDraft(id)} onDeleteDraft={onDeleteDraft}
@@ -527,7 +523,7 @@ export default function App() {
           session={sourceSession} confirm={askConfirm} onTextbox={laidOver} onTextTool={textToolOn} onShowEdit={foilPanel.showEdit} focusFirst={sourceByKey} />}
         {pdf && tableOpen && documentPages && <TablePanel pdf={pdf} pages={documentPages} fileName={pdf.fileName} initialPage={views.viewedPage} blocked={() => lock('export')} onClose={() => views.closeMain()} />}
         {!pageManagerOpen && !sourceTextOpen && !tableOpen && <>
-        {pageState.kind === 'building' && <p role="status" className="hint">{t.app.main.pagesUpdating}</p>}
+        {pageState.kind === 'building' && <p role="status" className="hint hint-alone">{t.app.main.pagesUpdating}</p>}
         <PageBars workspace={workspace} workspaceRef={workspaceRef} tools={tools} selected={selected} forms={forms} foil={foilPanel} currentPage={currentPage} />
         <PageList workspace={workspace} geometry={{ pagesRef, onPagesScroll, zoom, frameOf, restingGhost }} selected={selected} foil={foilPanel} tools={tools}
           forms={{ nativeWidgets, highlightFields, suggestions: forms.suggestions }} loadText={loadText} place={place} onImportImage={onImportImage} onError={setError}

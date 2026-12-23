@@ -208,6 +208,15 @@ export class SourceTextSession {
     return this.dropping ? undefined : this.current.drafts.drafts
   }
 
+  /** A display error is about to take the panel away: its drafts then wait, kept with the document, for the next opening, like
+   *  those of a reopened one. `field`: text in a fragment's field was lost with it. */
+  survive(): { field: boolean } {
+    const field = this.looseText, { drafts } = this.current.drafts
+    this.setFragmentOpen(null)
+    if (!this.dropping && Object.keys(drafts).length) this.restoredDrafts = drafts
+    return { field }
+  }
+
   /** The panel is gone: whatever it held ends with it. */
   detach(screen: SessionScreen) {
     if (this.screen !== screen) return
@@ -277,6 +286,8 @@ export class SourceTextSession {
    *  cover it, also while the fragment stays open under the same id (Codex r5 4). */
   typeFragment(id: string) {
     this.workVersion += 1
+    // Typing on after agreeing to leave without it: it counts again, like a paragraph's draft.
+    this.stay()
     this.editFragment(id)
   }
 
@@ -442,9 +453,15 @@ export class SourceTextSession {
   /** The fragment whose field holds a change (null: none). It counts as unchecked: the document's undo waits for it, and
    *  finishing counts it as open work (T35.1). */
   setFragmentOpen(id: string | null) {
-    if (id !== this.fragmentOpen) this.workVersion += 1
+    if (id === this.fragmentOpen) return
+    this.workVersion += 1
     this.fragmentOpen = id
+    this.set({})
   }
+
+  /** Text in a fragment's field that no save covers: it is no draft (ADR-006), only the checked change goes into the document.
+   *  Closing the tab loses it; not counted once leaving without it was agreed to. */
+  get looseText(): boolean { return this.fragmentOpen !== null && !this.dropping }
 
   /** Who takes „Rückgängig“ or „Wiederholen“ now: the drafts first, the document only when nothing unchecked is open. */
   historyTarget(redo: boolean): 'draft' | 'document' | null {
@@ -485,6 +502,7 @@ export class SourceTextSession {
     if (await this.askToEnd(screen) !== 'end') return false
     // Agreed to let them go: restored ones too.
     this.restoredDrafts = null
+    this.dropping = true
     this.stopWork()
     screen.close()
     return true
@@ -518,8 +536,13 @@ export class SourceTextSession {
     if (this.checking()) await new Promise<void>(done => this.waiting.push(done))
     if (this.screen !== screen) return 'gone'
     const open = this.openWork()
-    if (open && !await screen.confirm(finishQuestion(open))) { this.set({ phase: { kind: 'open' } }); return 'kept' }
-    return 'end'
+    if (!open) return 'end'
+    const agreed = await screen.confirm(finishQuestion(open))
+    // The display fell while it asked: the drafts were kept then (survive), and this answer is none about them.
+    if (this.screen !== screen) return agreed ? 'gone' : 'kept'
+    if (agreed) return 'end'
+    this.set({ phase: { kind: 'open' } })
+    return 'kept'
   }
 
   /** Before the question about leaving the document (Neu laden): what fits goes into the document now, as finishing would

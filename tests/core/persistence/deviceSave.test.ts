@@ -521,6 +521,57 @@ describe('closing the tab asks only while something would be lost (Claude 3)', (
     expect(told).toEqual([true, false])
   })
 
+  test('text in the fragment field of „Text ändern“ is in no save: closing asks, and it does not go to another tab', async () => {
+    vaultOpen = true
+    let loose = false
+    const listeners = new Set<() => void>()
+    disconnect()
+    told = []
+    store = new EditorStore()
+    draft = draftOf('a')
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft, confirmUnsaved: async () => answerUnsaved, warn: () => undefined,
+      vault: { isOpen: () => vaultOpen, subscribe: () => () => undefined },
+      sourceDrafts: { current: () => undefined, loose: () => loose, subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener) } } },
+      unsaved: unsaved => { told.push(unsaved) },
+    })
+    disconnect = device.connect(documentSwitch)
+    await device.persist()
+    expect(device.state.loose).toBe(false)
+    const type = (now: boolean) => { loose = now; listeners.forEach(listener => listener()) }
+    type(true)
+    await device.saveNow()
+    // Everything else is saved; the field is not.
+    expect(device.state).toMatchObject({ loose: true, pending: false })
+    expect(device.unsaved).toBe(true)
+    expect(told.at(-1)).toBe(true)
+    expect(await device.handOver()).toBe(false)
+    type(false)
+    expect(told.at(-1)).toBe(false)
+    expect(await device.handOver()).toBe(true)
+  })
+
+  test('where the changes stand, for the page after a display error', async () => {
+    expect(device.standing).toBe('saved')
+    store.dispatch(updateOverlay(box.id, { text: 'alt' }, { text: 'neu' }, msg('objects.undo.text')))
+    expect(device.standing).toBe('saving')
+    await device.persist()
+    expect(device.standing).toBe('saved')
+    vi.spyOn(device.saver, 'save').mockRejectedValueOnce(new Error('kaputt'))
+    await device.saveNow()
+    expect(device.standing).toBe('kept')
+  })
+
+  test('where the changes stand without a vault: kept only here, or nothing to save; without a document nothing', () => {
+    vaultOpen = false
+    connect(draftOf('a'))
+    expect(device.standing).toBe('unchanged')
+    store.dispatch(addOverlay(box))
+    expect(device.standing).toBe('kept')
+    connect(null)
+    expect(device.standing).toBe('none')
+  })
+
   test('locking after the state was saved asks nothing; an edit after it, or a reset vault, does (Gemini 8.3)', async () => {
     vaultOpen = true
     let vaultId: string | null = 'v1'
@@ -653,4 +704,31 @@ describe('Ein PDF, ein schreibender Tab: handing the shown draft to another tab'
     without(new EditorStore())
     expect(await device.handOver()).toBe(true)
   })
+})
+
+test('a save refused by a full storage is known as that, and deleting an older entry tries it again', async () => {
+  const save = vi.spyOn(device.saver, 'save').mockRejectedValue(new DOMException('full', 'QuotaExceededError'))
+  store.dispatch(updateOverlay(box.id, { text: 'alt' }, { text: 'voll' }, msg('objects.undo.text')))
+  await device.persist().catch(problem => device.report(problem, 'saveFailed'))
+  expect(device.state.auto).toEqual({ kind: 'failed', draftId: 'a', full: true })
+  // Another reason now: the line must not go on asking for room.
+  save.mockRejectedValue(new Error('anders'))
+  await device.persist().catch(() => undefined)
+  expect(device.state.auto).toEqual({ kind: 'failed', draftId: 'a' })
+  save.mockRestore()
+  device.forget('older')
+  await vi.waitFor(() => expect(device.state.auto).toMatchObject({ kind: 'saved', recovered: true }), 5000)
+  expect((await device.saver.queue(open => loadDraft(open, 'a')))!.overlays).toMatchObject([{ text: 'voll' }])
+})
+
+test('entries that do not open are counted beside the list, also when nothing else is there', async () => {
+  expect(device.state.unreadable).toBe(0)
+  await device.saver.queue(async open => {
+    const write = open.db.transaction('drafts', 'readwrite')
+    write.objectStore('drafts').put({ iv: new Uint8Array(12), data: new ArrayBuffer(20) }, 'kaputt')
+    await new Promise(resolve => { write.oncomplete = resolve })
+  })
+  await device.load()
+  expect(device.state).toMatchObject({ recent: [], unreadable: 1, problem: null })
+  await device.saver.queue(open => deleteDraft(open, 'kaputt'))
 })

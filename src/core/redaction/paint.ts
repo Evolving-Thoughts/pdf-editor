@@ -89,7 +89,15 @@ function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Array, re
   // TJ numbers over an area wait here until a later glyph of the same text object shows they place something.
   let owed = 0
   const settle = (placed: boolean) => { if (!placed) for (let k = 0; k < owed; k++) ctx.findings.push({ kind: 'width-residue', pageIndex: scope.pageIndex, where }); owed = 0 }
+  /** Between the top of a glyph's cell in a column and its baseline, per unit font size: an em lies 0.88 above and 0.12 below it. */
+  const EM_TOP = 0.88
   const shift = (value: number) => {
+    if (gs.font?.vertical) {
+      const dy = -value / 1000 * gs.size, half = Math.abs(gs.size * gs.Th) / 2, m = multiply(tm, gs.ctm)
+      if (areas.length && Math.abs(dy) > 1e-9 && anyHit([apply(m, -half, gs.Ts), apply(m, half, gs.Ts), apply(m, half, dy + gs.Ts), apply(m, -half, dy + gs.Ts)])) owed++
+      tm = multiply([1, 0, 0, 1, 0, dy], tm)
+      return
+    }
     const dx = -value / 1000 * gs.size * gs.Th, font = gs.font
     if (areas.length && font && Math.abs(dx) > 1e-9) {
       const yd = Math.min(font.descent, font.ascent) * gs.size + gs.Ts, ya = Math.max(font.descent, font.ascent) * gs.size + gs.Ts, m = multiply(tm, gs.ctm)
@@ -113,7 +121,12 @@ function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Array, re
       const advance = font.width(code) * gs.size, tx = (advance + gs.Tc + (length === 1 && code === 32 ? gs.Tw : 0)) * gs.Th
       const x0 = Math.min(0, advance * gs.Th, tx), x1 = Math.max(0, advance * gs.Th, tx)
       const yd = Math.min(font.descent * gs.size, font.ascent * gs.size) + gs.Ts, ya = Math.max(font.descent * gs.size, font.ascent * gs.size) + gs.Ts
-      const m = multiply(tm, gs.ctm), shape = [apply(m, x0, yd), apply(m, x1, yd), apply(m, x1, ya), apply(m, x0, ya)]
+      const m = multiply(tm, gs.ctm), column = font.vertical?.(code)
+      let shape = [apply(m, x0, yd), apply(m, x1, yd), apply(m, x1, ya), apply(m, x0, ya)]
+      if (column) {
+        const l = -column.vx * gs.size * gs.Th, r = (font.width(code) - column.vx) * gs.size * gs.Th, t = (EM_TOP - column.vy) * gs.size + gs.Ts, b = t + Math.min(column.w1, -1) * gs.size
+        shape = [apply(m, l, b), apply(m, r, b), apply(m, r, t), apply(m, l, t)]
+      }
       ctx.inspected.glyphs++
       const usedProc = font.type3?.procs.get(code)
       if (usedProc && font.type3 && !ctx.procs.has(usedProc)) {
@@ -134,7 +147,7 @@ function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Array, re
         if (hit) ctx.findings.push({ kind: 'glyph', pageIndex: scope.pageIndex, where, font: font.label, code })
       }
       text.push(font.unicode(code) ?? '')
-      tm = multiply([1, 0, 0, 1, tx, 0], tm)
+      tm = multiply(column ? [1, 0, 0, 1, 0, column.w1 * gs.size + gs.Tc + (length === 1 && code === 32 ? gs.Tw : 0)] : [1, 0, 0, 1, tx, 0], tm)
     }
     return true
   }

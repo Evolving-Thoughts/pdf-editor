@@ -25,7 +25,7 @@
 .status-icon { margin-right: 6px; color: var(--acc-ink); vertical-align: -0.25em; }
 .hint .status-icon { color: var(--warn); }
 .color-check { stroke-width: 3; }
-.hint { max-width: 64ch; padding-inline: 16px; text-align: center; color: var(--ink2); }
+.hint { max-width: 64ch; padding-inline: 16px; text-align: center; color: var(--ink2); overflow-wrap: anywhere; }
 .drawing-toolbar button, .drawing-footer button, .minibar, .image-options button, .image-options input { border-radius: var(--radius); }
 .drawing-toolbar button[aria-pressed="true"], .image-options button[aria-pressed="true"] { color: var(--acc-ink); }
 /* Document content keeps the PDF's own figures; tabular figures are for the interface only. */
@@ -90,6 +90,9 @@
 .drop-or { font-size: var(--text-sm); color: var(--ink2); }
 .drop .drop-button { display: inline-flex; align-items: center; gap: var(--space-2); height: 44px; padding: 0 20px; border: 1px solid var(--acc-btn); border-radius: var(--radius); background: var(--acc-btn); color: var(--on-acc); font-size: var(--text-base); font-weight: 600; }
 .drop .drop-button:hover { border-color: var(--acc-btn-hover); background: var(--acc-btn-hover); }
+/* „PDF öffnen“ leads; scanning and the vault are ways beside it. */
+.drop .drop-scan { border-color: var(--line-strong); background: transparent; color: var(--ink); }
+.drop .drop-scan:hover { border-color: var(--acc-btn); background: var(--wash); }
 .start-status { margin: 12px 0 0; font-size: var(--text-sm); color: var(--ink2); }
 .opening-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-2); }
 .start-status.opening-status { justify-content: flex-start; }

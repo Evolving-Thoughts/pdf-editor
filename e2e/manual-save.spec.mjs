@@ -51,7 +51,7 @@ try {
     const put = IDBObjectStore.prototype.put
     IDBObjectStore.prototype.put = function (...args) {
       if (this.name === 'drafts') {
-        if (window.failWrites) throw new DOMException('Synthetic quota failure', 'QuotaExceededError')
+        if (window.failWrites) throw new DOMException('Synthetic write failure', 'UnknownError')
         window.saveTrace.push({ at: performance.now() }) // Sealed: what was written is read back through records().
       }
       return put.apply(this, args)

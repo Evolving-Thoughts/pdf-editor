@@ -1,5 +1,6 @@
 /** Reading a PDF for „Text ändern“: the bytes, their revision, and the refusals that hold for the whole document
  * (size, encryption, signatures, XFA, page count). */
+import { carriesCertification } from '../pdf/permissions'
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber } from 'pdf-lib'
 import { msg } from '../../i18n'
 import { fail } from './refusal'
@@ -19,7 +20,7 @@ export async function readDocument(input: Uint8Array, pageIndex: number) {
   const bytes = input.slice(),
     revision = await hash(bytes),
     doc = await PDFDocument.load(bytes, { updateMetadata: false })
-  if (doc.isEncrypted || doc.catalog.has(n('Perms')))
+  if (doc.isEncrypted || carriesCertification(doc))
     fail(
       msg('sourceText.pdf.encrypted'),
     )

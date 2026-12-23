@@ -1,8 +1,11 @@
 // Codex review 15: a redacted word that is also a field or structure name is still searched everywhere else.
-import { expect, test } from 'vitest'
+import * as fc from 'fast-check'
+import { describe, expect, test } from 'vitest'
 import { PDFDocument, PDFName, PDFString, StandardFonts } from 'pdf-lib'
 import { finishRedaction } from '../../src/core/pdf/redactionPipeline'
 import { inspectPages } from '../../src/core/pdf/pageOperations'
+import { withoutDelimiters } from '../../src/core/redaction/canary'
+import { withoutFormatWords } from '../../src/core/redaction/pdfVocabulary'
 import { verifyRedaction } from '../../src/core/redaction/verify'
 
 /** A page whose area holds nothing any more; a field is called like the redacted word. */
@@ -20,7 +23,9 @@ async function finish(bytes: Uint8Array, canaries: string[]) {
   const pages = await inspectPages(bytes, 'fixture')
   const result = await finishRedaction({ removed: bytes, pages, rasters: [], areas: [area], canaries, vanish: [] })
   if (result.kind !== 'done') throw new Error(result.kind)
-  return result.findings.filter(finding => finding.kind === 'canary')
+  // Words in field names and tooltips become a question to the person; the cross-check itself still finds them.
+  const findings = result.hints ? (await verifyRedaction(result.hints.bytes, [area], { texts: canaries, structural: true })).findings : result.findings
+  return findings.filter(finding => finding.kind === 'canary')
 }
 
 test('the field name alone is no finding: only that structural occurrence is left out', async () => {
@@ -166,4 +171,95 @@ test('/AS /Positiv alone (no appearance key, no /V) is still found', async () =>
   page.node.addAnnot(box)
   doc.catalog.set(PDFName.of('AcroForm'), doc.context.obj({ Fields: [box] }))
   expect(await inObject(await doc.save(), 'Positiv')).toBe(true)
+})
+
+// Kindergeldantrag and W-4: words read with a bracket, like „(zu“. In drawing instructions brackets also delimit strings.
+describe('a redacted word with a bracket', () => {
+  const content = (text: string) => document(doc => {
+    const page = doc.getPage(0), F1 = page.node.newFontDictionary('F1', doc.embedStandardFont(StandardFonts.Helvetica).ref)
+    page.node.addContentStream(doc.context.register(doc.context.flateStream(`BT ${F1} 12 Tf 72 500 Td ${text} ET`)))
+  })
+  test.each([
+    ['(zu', '(zu Hause) Tj'],
+    ['Partner)', '(mit Partner) Tj'],
+    ['(If', '[(If ) -20 (you)] TJ'],
+  ])('%s is not found in the notation %s', async (word, text) => {
+    expect(await finish(await content(text), [word])).toEqual([])
+  })
+  test.each([
+    ['(zu', '(\\(zu Hause\\)) Tj'],
+    ['(zu', '(bis (zu Hause)) Tj'],
+    ['Partner)', '(mit \\(Partner\\) hier) Tj'],
+    ['(zu', '(\\050zu Hause) Tj'],
+    ['(zu', '[(\\() 0 (zu Hause)] TJ'],
+    ['(zu', '<287A7520> Tj'],
+    ['(zu', '(ja) Tj % (zu Hause'],
+  ])('counter-test: %s as text is found in %s', async (word, text) => {
+    expect((await finish(await content(text), [word])).length).toBeGreaterThan(0)
+  })
+  test('counter-test: outside drawing instructions every bracket is text', async () => {
+    const xmp = await document(doc => { doc.catalog.set(PDFName.of('Metadata'), doc.context.register(doc.context.flateStream('<dc:title>Anna (zu Hause)</dc:title>', { Type: 'Metadata', Subtype: 'XML' }))) })
+    expect((await verifyRedaction(xmp, [area], { texts: ['(zu'], structural: true })).findings).toContainEqual(expect.objectContaining({ kind: 'canary' }))
+    const leftover = Uint8Array.from([...await document(), ...Buffer.from('\nAnna (Musterfrau) ')])
+    expect((await verifyRedaction(leftover, [area], { texts: ['(Musterfrau'], structural: true })).findings).toContainEqual(expect.objectContaining({ kind: 'canary', object: 'Datei' }))
+  })
+  test('whatever a string shows keeps its brackets, also after stray brackets in picture data', () => {
+    const text = fc.string({ unit: fc.constantFrom('(', ')', '\\', 'a', 'b', ' ', '%', '\n'), maxLength: 12 })
+    fc.assert(fc.property(text, text, fc.string({ unit: fc.constantFrom('(', 'x', ' '), maxLength: 5 }), (before, after, stray) => {
+      const escape = (s: string) => s.replace(/[()\\]/g, c => `\\${c}`)
+      const drawn = withoutDelimiters(`${stray}(${escape(before)}\\(zu${escape(after)}) Tj (zu Hause) Tj`)
+      expect(drawn).toContain('(zu' + escape(after))
+      if (!stray.includes('(')) expect(drawn.split('(zu').length).toBe(2 + escape(before + after).split('(zu').length - 1)
+    }))
+  })
+})
+
+describe('words of the PDF language are no leftover', () => {
+  // Found with real forms: „sources“ in /Resources (W-4), „get“ in /Widget (1040), „period“ in /periodcentered (I-9).
+  const withFont = (doc: PDFDocument) => {
+    const cmap = '/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def 1 begincodespacerange <00> <FF> endcodespacerange endcmap end end'
+    doc.context.register(doc.context.obj({
+      Type: 'Font', Subtype: 'TrueType', BaseFont: 'ABCDEF+TimesNewRomanPS-BoldMT', ToUnicode: doc.context.register(doc.context.flateStream(cmap)),
+      Encoding: { Type: 'Encoding', Differences: [183, 'periodcentered'] },
+      FontDescriptor: { Type: 'FontDescriptor', FontName: 'ABCDEF+TimesNewRomanPS-BoldMT', FontFamily: PDFString.of('Times New Roman'), FontStretch: 'Condensed' },
+    }))
+  }
+  test.each(['sources', 'get', 'period', 'Roman', 'New', 'code', 'space', 'source', 'Adobe', 'end', 'stream', 'Contents', 'age'])('„%s“', async text => {
+    const doc = await PDFDocument.load(await document()); withFont(doc)
+    const found = (await verifyRedaction(await doc.save({ useObjectStreams: false }), [area], { texts: [text], structural: true })).findings
+    expect(found.filter(f => f.kind === 'canary')).toEqual([])
+  })
+  const kept: [string, string, (doc: PDFDocument) => void][] = [
+    ['a program\'s own key', 'sources', doc => { doc.getPage(0).node.set(PDFName.of('HumanResourcesFile'), doc.context.obj(1)) }],
+    ['a value that is spelled like a key', 'get', doc => { doc.getForm().getTextField('Mieter').acroField.dict.set(PDFName.of('V'), PDFName.of('Widget')) }],
+    ['a state of a box', 'get', doc => { doc.getPage(0).node.addAnnot(doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Widget', Rect: [0, 0, 9, 9], AP: { N: { Widget: doc.context.register(doc.context.flateStream('')) } } }))) }],
+    ['a glyph name outside a font', 'period', doc => { doc.catalog.set(PDFName.of('Eigenes'), PDFName.of('periodcentered')) }],
+    ['a glyph name of the program\'s own', 'Meier', doc => { doc.context.register(doc.context.obj({ Type: 'Encoding', Differences: [1, 'MeierLogo'] })) }],
+    ['a font called after someone', 'Meier', doc => { doc.context.register(doc.context.obj({ Type: 'Font', BaseFont: 'ABCDEF+MeierSans-Bold' })) }],
+    ['a string', 'sources', doc => { doc.catalog.set(PDFName.of('Eigenes'), PDFString.of('/Resources')) }],
+    ['a word in a character map that is not its frame', 'source', doc => { doc.context.register(doc.context.obj({ Type: 'Font', ToUnicode: doc.context.register(doc.context.flateStream('% sources of Meier')) })) }],
+    ['text drawn on a page', 'sources', doc => { const page = doc.getPage(0); page.node.addContentStream(doc.context.register(doc.context.flateStream('q (/Resources) pop Q'))) }],
+    ['a tag that is an ordinary word', 'Design', doc => { doc.getPage(0).node.addContentStream(doc.context.register(doc.context.flateStream('/Design BMC EMC'))) }],
+    ['a property that is an ordinary word', 'Design', doc => { doc.getPage(0).node.addContentStream(doc.context.register(doc.context.flateStream('/Akte <</Abteilung /Design>> BDC EMC'))) }],
+    ...['% Identity Meier', '/Note (Adobe Meier) def', '/Note (Adobe (x) Meier) def', '/Note (Adobe) def'].map((map): [string, string, (doc: PDFDocument) => void] =>
+      [`in a character map: ${map}`, map.includes('Meier') ? map.replace(/^\S+ \(?|\) def$/g, '') : 'Adobe', doc => { doc.context.register(doc.context.obj({ Type: 'Font', ToUnicode: doc.context.register(doc.context.flateStream(map)) })) }]),
+    ['a collection\'s name elsewhere', 'Adobe', doc => { doc.catalog.set(PDFName.of('Eigenes'), doc.context.obj({ Ordering: PDFString.of('Adobe') })) }],
+    ['a typeface\'s name elsewhere', 'Georgia', doc => { doc.catalog.set(PDFName.of('Eigenes'), doc.context.obj({ FontFamily: PDFString.of('Georgia') })) }],
+    ['a tag of the program\'s own in the content', 'sources', doc => { const page = doc.getPage(0); page.node.addContentStream(doc.context.register(doc.context.flateStream('/MyResources BMC EMC'))) }],
+  ]
+  test.each(kept)('still found: %s', async (_, text, add) => {
+    const doc = await PDFDocument.load(await document()); add(doc)
+    const found = (await verifyRedaction(await doc.save({ useObjectStreams: false, updateFieldAppearances: false }), [area], { texts: [text], structural: true })).findings
+    expect(found.some(f => f.kind === 'canary')).toBe(true)
+  })
+  test('a crafted file does not stall the search', () => {
+    const started = performance.now()
+    withoutFormatWords('/Differences [ '.repeat(100_000))
+    expect(performance.now() - started).toBeLessThan(2000)
+  })
+  test('still found: leftovers of an old version of the file', async () => {
+    const bytes = await document(), old = new TextEncoder().encode('\n% 9 0 obj << /Personen (resources) >> endobj\n')
+    const found = (await verifyRedaction(Uint8Array.from([...bytes, ...old]), [area], { texts: ['sources'], structural: true })).findings
+    expect(found.some(f => f.kind === 'canary')).toBe(true)
+  })
 })

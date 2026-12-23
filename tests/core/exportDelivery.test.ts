@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { canSharePdf, deliverExport, DeliveryHold, sharePort, type DeliveryPorts } from '../../src/core/exportDelivery'
+import { printPort } from '../../src/core/pdf/printPdf'
 import { exportStep, requestStart, START, type ExportStep } from '../../src/core/exportFlow'
 import { exportBlocked, exportClearance, exportGate } from '../../src/core/exportClearance'
 import { msg } from '../../src/i18n'
@@ -29,8 +30,10 @@ describe('T39.7: sharing passes the same export clearance as the download', () =
       { kind: 'saving', from: null, progress: '', way: 'download' }, { kind: 'done', name: 'a.pdf', way: 'share' }]
     for (const step of states) for (const blocked of [true, false]) for (const refusal of [null, 'Bitte ein Export-Passwort eingeben.']) {
       const download = requestStart(step, { blocked, refusal, way: 'download' })
-      const share = requestStart(step, { blocked, refusal, way: 'share' })
-      expect(share && 'start' in share ? { ...share, way: 'download' } : share).toEqual(download)
+      for (const way of ['share', 'print'] as const) {
+        const other = requestStart(step, { blocked, refusal, way })
+        expect(other && 'start' in other ? { ...other, way: 'download' } : other).toEqual(download)
+      }
     }
     // While the check waits or a point is open, nothing starts, also not sharing.
     const open = exportClearance(report(true), null, new Set())
@@ -80,6 +83,22 @@ describe('T39.7: sharing passes the same export clearance as the download', () =
     expect(exportStep(saving, { type: 'held', result, notice: 'Noch einmal tippen' })).toEqual({ kind: 'prepared', result, problem: null, notice: 'Noch einmal tippen' })
     expect(exportStep(saving, { type: 'saved', name: 'a.pdf' })).toEqual({ kind: 'done', name: 'a.pdf', way: 'share' })
     expect(exportStep(START, { type: 'held', result, notice: null })).toBe(START)
+  })
+
+  test('printing hands over the prepared file as it is, without a password, and nothing is downloaded', async () => {
+    const { port, calls } = ports(), print = vi.fn(async () => {})
+    expect(await deliverExport(file, { password: 'geheim', way: 'print', signal: signal() }, { ...port, print })).toBe('delivered')
+    expect(print).toHaveBeenCalledWith(file, expect.anything())
+    expect(calls).toEqual([])
+    await expect(deliverExport(file, { way: 'print', signal: signal() }, port)).rejects.toThrow()
+  })
+
+  test('„Drucken …“ only with a built-in PDF viewer and not on a phone', () => {
+    const view = (pdfViewerEnabled: boolean, coarse: boolean) => ({ navigator: { pdfViewerEnabled }, matchMedia: () => ({ matches: coarse }) }) as unknown as Window
+    expect(printPort(undefined)).toBeUndefined()
+    expect(printPort(view(false, false))).toBeUndefined()
+    expect(printPort(view(true, true))).toBeUndefined()
+    expect(printPort(view(true, false))).toBeTypeOf('function')
   })
 
   test('„Teilen …“ only where the browser can share a PDF file', () => {

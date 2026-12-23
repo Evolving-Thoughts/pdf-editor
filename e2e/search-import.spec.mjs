@@ -11,6 +11,7 @@ import { readFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
+import { expect } from '@playwright/test'
 import { test } from './smoke-fixtures.mjs'
 
 test('search-import', async ({ launchBrowser, baseURL }) => {
@@ -202,19 +203,36 @@ try {
       controls.every((c) => c.x >= 0 && c.x + c.width <= width),
       `Search controls must fit viewport: ${JSON.stringify({ width, controls })}`,
     )
-    const activeBox = await p
-        .locator('[data-search-active=true]')
-        .boundingBox(),
-      panelBox = await p.locator('.search-window').boundingBox()
-    assert.ok(
-      !(
-        activeBox.x < panelBox.x + panelBox.width &&
-        activeBox.x + activeBox.width > panelBox.x &&
-        activeBox.y < panelBox.y + panelBox.height &&
-        activeBox.y + activeBox.height > panelBox.y
-      ),
-      `Active match must not be covered by the search window: ${JSON.stringify({ width, activeBox, panelBox })}`,
-    )
+    // The new size brings the view back to the match, whose page may first have to be drawn: it counts where that ends.
+    let seen
+    await expect
+      .poll(
+        async () => {
+          const hit = await p.locator('[data-search-active=true]').boundingBox(),
+            panel = await p.locator('.search-window').boundingBox()
+          seen = { width, hit, panel }
+          return (
+            !!hit &&
+            !!panel &&
+            hit.y >= 0 &&
+            hit.y + hit.height <= 1100 &&
+            !(
+              hit.x < panel.x + panel.width &&
+              hit.x + hit.width > panel.x &&
+              hit.y < panel.y + panel.height &&
+              hit.y + hit.height > panel.y
+            )
+          )
+        },
+        { timeout: 15_000 },
+      )
+      .toBe(true)
+      .catch((error) => {
+        throw new Error(
+          `Active match must be in view and not covered by the search window: ${JSON.stringify(seen)}`,
+          { cause: error },
+        )
+      })
     await p.screenshot({
       path: join(out, `search-${width}.png`),
       fullPage: true,

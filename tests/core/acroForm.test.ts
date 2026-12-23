@@ -1,6 +1,9 @@
 import { expect, test, vi } from 'vitest'
+import { serveFontFiles } from './fontFiles'
 import { PDFDocument, PDFName, PDFString } from 'pdf-lib'
 import { inspectPages, exportPageDocument } from '../../src/core/pdf/pageOperations'
+
+serveFontFiles()
 
 test('editing a native text value exports a live editable field without changing original bytes', async () => {
   const doc = await PDFDocument.create(), page = doc.addPage([400, 600])
@@ -91,7 +94,7 @@ test('checkbox changes are separate undo steps even while focus stays on the con
 })
 test('unsupported export glyphs fail clearly and never change the source or stored value', async () => {
   const { bytes, pages } = await fixture(), copy = bytes.slice(), value = { [formKey('original', 'name')]: 'Unsupported 🙂' }
-  await expect(exportPageDocument(bytes, [], pages, [], { formValues: value })).rejects.toThrow(/Standardschrift/)
+  await expect(exportPageDocument(bytes, [], pages, [], { formValues: value })).rejects.toThrow('Das Formularfeld „name“ enthält Zeichen, für die keine Schrift der App eine Form hat: 🙂.')
   expect(value[formKey('original', 'name')]).toBe('Unsupported 🙂'); expect(bytes).toEqual(copy)
 })
 

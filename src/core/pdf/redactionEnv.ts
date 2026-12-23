@@ -42,7 +42,8 @@ export const browserRedactionEnv = (options: Pick<JobOptions, 'signal'> = {}): R
   async open(bytes) {
     const handle = await loadPdf('redaction', bytes)
     return {
-      text: index => textOf(handle).text(index).then(text => text.fragments),
+      // eslint-disable-next-line no-restricted-syntax -- the check's second measure of the finished file: not the page text the cache holds
+      text: (index, asMeasured) => asMeasured ? handle.getSearchText(index + 1, true) : textOf(handle).text(index).then(text => text.fragments),
       size: index => handle.getPageSize(index + 1),
       rasterize: async (index, marks) => guardedRaster(await handle.getPageSize(index + 1), () => handle.rasterizePage(index + 1, marks)),
       suggest: (index, marks) => handle.suggestReplacements(index + 1, marks),

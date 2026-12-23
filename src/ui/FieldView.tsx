@@ -8,6 +8,7 @@ import { createId, type FieldOverlay } from '../core/model'
 import type { GestureStep } from '../core/objectDrag'
 import { addFields, fieldFontSize, fieldFromSuggestion, renameField, setFieldValue, uncovered } from '../core/formFields/fields'
 import type { Suggestion } from '../core/formFields/detect'
+import { crowdedActions } from '../core/formFields/crowded'
 import type { FieldSuggestions } from '../core/formFields/suggestionSession'
 import { boxStyle, pageRectOf } from '../core/rects'
 import { pageRectToScreen, textRectToScreen } from '../core/viewport'
@@ -130,17 +131,18 @@ export function FieldSuggestionLayer({ session, pageId, pageSize, zoom, tool, st
     if (tool === 'field' && value === undefined) onSelect(made.id)
     else focusWhenShown.add(made.id)
   }
-  return <>{shown.map(suggestion => <SuggestionView key={suggestion.id} suggestion={suggestion} zoom={zoom} fills={fillsFields(tool)}
+  const crowded = crowdedActions(shown, zoom)
+  return <>{shown.map(suggestion => <SuggestionView key={suggestion.id} suggestion={suggestion} crowded={crowded.has(suggestion.id)} zoom={zoom} fills={fillsFields(tool)}
     onAccept={value => accept(suggestion, value)} onDismiss={() => session.dismiss(pageId, [suggestion.id])} />)}</>
 }
 
 /** One suggestion. While filling in, a text one offers own details like a field (T39.3); one click takes it with the value. */
-function SuggestionView({ suggestion, zoom, fills, onAccept, onDismiss }: {
-  suggestion: Suggestion; zoom: number; fills: boolean; onAccept: (value?: string | boolean) => void; onDismiss: () => void
+function SuggestionView({ suggestion, crowded, zoom, fills, onAccept, onDismiss }: {
+  suggestion: Suggestion; crowded: boolean; zoom: number; fills: boolean; onAccept: (value?: string | boolean) => void; onDismiss: () => void
 }) {
   const [focused, within] = useFocusWithin()
   const box = boxStyle(textRectToScreen({ left: suggestion.rect.left, top: suggestion.rect.top, right: suggestion.rect.right, bottom: suggestion.rect.bottom }, zoom))
-  return <div className="field-suggestion" data-field={suggestion.field} data-suggestion-id={suggestion.id} style={box} {...PRESS_SURFACE} {...within}>
+  return <div className="field-suggestion" data-field={suggestion.field} data-suggestion-id={suggestion.id} data-crowded={crowded || undefined} style={box} {...PRESS_SURFACE} {...within}>
     {suggestion.field === 'checkbox'
       ? <input type="checkbox" checked={false} aria-label={t.objects.field.suggestion(suggestion.name)} aria-description={t.objects.field.typeToAccept}
         onChange={() => onAccept(true)} />

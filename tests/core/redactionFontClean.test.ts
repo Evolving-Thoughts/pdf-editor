@@ -106,9 +106,9 @@ describe('what is emptied, per format', () => {
     expect(font.lookup(PDFName.of('CharProcs'), PDFDict).keys().map(k => k.decodeText()).sort()).toEqual(['A', 'B', 'C', 'one', 'space'])
     expect(font.lookup(PDFName.of('Encoding'), PDFDict).lookup(PDFName.of('Differences'), PDFArray).toString()).toMatch(/55 \/\.notdef/)
   })
-  test('CharSet, CIDSet and Differences (R32) keep only shown characters', async () => {
+  test('CIDSet and Differences (R32) keep only shown characters; the optional glyph name list CharSet goes', async () => {
     const f = await fixture('R32'), { cleaned } = await pipeline(f), doc = await load(cleaned.bytes)
-    expect(charSetOf(fontsByName(doc).get('MinimalCFF')!)).toBe('/A/B/C/one/space')
+    expect(charSetOf(fontsByName(doc).get('MinimalCFF')!)).toBeUndefined()
     const cidSet = descriptorOf(fontsByName(doc).get('NotoSans-Regular')!).lookup(PDFName.of('CIDSet'), PDFRawStream)
     expect(cidSet).toBeInstanceOf(PDFRawStream)
   })

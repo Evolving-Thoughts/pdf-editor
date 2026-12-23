@@ -12,11 +12,15 @@ import { t } from '../i18n'
 
 interface StartPageProps {
   drafts: DraftSummary[]
+  /** Stored entries that do not open and are missing in the list. */
+  draftsUnreadable: number
   /** The stored drafts have been read once; before that an empty list says nothing. */
   draftsLoaded: boolean
   draftsError: string | null
   loadingDraftId: string | null
   openingFile: boolean
+  /** The editor behind the page is still loading and something of it was asked for (Start.tsx). */
+  loading?: boolean
   problem: string | null
   notice: string | null
   /** Rises when focus should land on „Zuletzt bearbeitet“, e.g. after the open draft was deleted. */
@@ -45,7 +49,7 @@ interface StartPageProps {
 
 /** Without a document: what the editor promises, a place to drop a PDF, and the drafts on this device. */
 export function StartPage({
-  drafts, draftsLoaded, draftsError, loadingDraftId, openingFile, problem, notice, focusRecent, onOpenPdf, onCancelOpening, onScan, onOpenDraft, onDeleteDraft,
+  drafts, draftsUnreadable, draftsLoaded, draftsError, loadingDraftId, openingFile, loading, problem, notice, focusRecent, onOpenPdf, onCancelOpening, onScan, onOpenDraft, onDeleteDraft,
   vault, onVault, onLockVault, onDetails, onResetVault, leftovers, leftoverWords, onEncryptLeftovers, onDeleteLeftovers,
 }: StartPageProps) {
   const open = vault.kind === 'open'
@@ -55,7 +59,7 @@ export function StartPage({
   const list = useRef<HTMLUListElement>(null)
   const dragging = useFileDrag()
   const names = draftNames(drafts)
-  const noDrafts = open && draftsLoaded && !draftsError && drafts.length === 0
+  const noDrafts = open && draftsLoaded && !draftsError && drafts.length === 0 && !draftsUnreadable
   useEffect(() => { if (focusRecent) recentTitle.current?.focus() }, [focusRecent])
 
   return (
@@ -72,6 +76,7 @@ export function StartPage({
           <button type="button" className="drop-button drop-scan" onClick={onScan}><Icon name="camera" />{t.start.scan}</button>
         </div>
         {openingFile && <OpeningStatus className="start-status" onCancel={() => { openButton.current?.focus(); onCancelOpening() }} />}
+        {loading && <p role="status" className="start-status">{t.start.loading}</p>}
         {problem && <p role="alert" className="error start-error">{problem}</p>}
 
         <h2 id="recent-title" ref={recentTitle} tabIndex={-1} className="recent-title">{t.start.recent}</h2>
@@ -88,13 +93,13 @@ export function StartPage({
         {!open && <div className="vault-state" aria-busy={vault.kind === 'checking' || vault.kind === 'unlocking'}>
           <p className="recent-empty"><Icon name="lock" size={16} />{noVault ? t.vault.noneNote : vault.kind === 'unlocking' ? t.vault.unlocking : vault.kind === 'checking' ? '' : t.vault.lockedNote}</p>
           {vault.kind !== 'checking' && <div className="vault-actions">
-            <button type="button" className="vault-go" disabled={vault.kind === 'unlocking'} onClick={onVault}>{noVault ? t.vault.setUp : t.vault.unlock}</button>
+            <button type="button" className="vault-go vault-quiet" disabled={vault.kind === 'unlocking'} onClick={onVault}>{noVault ? t.vault.setUp : t.vault.unlock}</button>
             {!noVault && <button type="button" className="vault-reset" onClick={onResetVault}>{t.vault.reset}</button>}
           </div>}
         </div>}
         {open && <div className="recent" aria-busy={!draftsLoaded}>
           {draftsError && <p className="recent-empty" role="status">{draftsError}</p>}
-          {!draftsError && draftsLoaded && drafts.length === 0 && (
+          {noDrafts && (
             <p className="recent-empty">{t.start.noDrafts}</p>
           )}
           {/* A problem stands above the list, which stays: deleting older entries is how a full storage is freed (Gemini 5). */}
@@ -126,11 +131,12 @@ export function StartPage({
               })}
             </ul>
           )}
+          {draftsUnreadable > 0 && <p className="recent-empty">{t.drafts.unreadable(draftsUnreadable)}</p>}
         </div>}
         <div className="start-note">
-          <Icon name="lock" size={18} />
+          {!noVault && <Icon name="lock" size={18} />}
           <div>
-            {t.start.draftsHere}
+            {!noVault && t.start.draftsHere}
             {open && <button type="button" className="vault-lock" onClick={onDetails}>{t.details.open}</button>}
             {open && <button type="button" className="vault-lock" onClick={onLockVault}>{t.vault.lock}</button>}
             <details>

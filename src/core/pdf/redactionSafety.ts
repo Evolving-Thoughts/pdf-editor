@@ -1,5 +1,8 @@
-import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, type PDFObject, PDFRawStream, PDFString, decodePDFRawStream } from 'pdf-lib'
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, type PDFObject, PDFRawStream, type PDFRef, PDFString, decodePDFRawStream } from 'pdf-lib'
 import { inlineImage, type ContentToken } from '../sourceText/contentTokens'
+import { imagesInFull } from '../redaction/fullImages'
+import { drawnObjects, reachable } from '../redaction/sharedObjects'
+import type { Box } from '../redaction/removeGeometry'
 import { MessageError, msg } from '../../i18n'
 
 const name = PDFName.of
@@ -85,27 +88,30 @@ export function resourceUses(text: string): Uses {
   return uses
 }
 
-/** Secure mode only: do not carry unused resources or navigation/action references into the new document. */
-export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>) {
+/** The entries of a page a viewer or printer uses (ISO 32000, table 31). */
+const PAGE_KEYS = new Set(['Type', 'Parent', 'Resources', 'MediaBox', 'CropBox', 'BleedBox', 'TrimBox', 'ArtBox', 'BoxColorInfo', 'Contents', 'Rotate', 'Group',
+  'Dur', 'Trans', 'Annots', 'StructParents', 'PZ', 'SeparationInfo', 'Tabs', 'UserUnit', 'OutputIntents'])
+
+/** Kept pages draw an object that has to leave the file; `pageIndices` names them (empty: reached from outside the pages). */
+export class SharedObjectsError extends MessageError {
+  readonly pageIndices: readonly number[]
+  constructor(pageIndices: readonly number[]) { super(msg('export.sharedObjects')); this.pageIndices = pageIndices }
+}
+
+/**
+ * Secure mode only: do not carry unused resources or navigation/action references into the new document.
+ * `drop`: the original objects that must not stay (`originalsToDrop`); without it, all of the pages left out.
+ * `deleted`: the kept pages with their visible frame, where the pages left out were deleted and none was replaced by its redacted
+ * image. An image that such a page shows in full may stay: the deleted page can have shown no more of it.
+ */
+export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>, drop?: ReadonlySet<PDFRef>, deleted: ReadonlyMap<number, Box> = new Map()) {
   const context = doc.context, seen = new Set<PDFRawStream>()
   // A shared image/form may contain pixels/text hidden by another page's clip.
   // Keeping it would retain the unmasked original. Fail closed rather than silently
   // changing additional pages or pretending a page-local mask removes that payload.
   const omitted = new Set<PDFRawStream>()
-  const collect = (resources: PDFDict | undefined) => {
-    const objects = resources?.lookupMaybe(name('XObject'), PDFDict)
-    for (const [, raw] of objects?.entries() ?? []) {
-      const stream = context.lookup(raw)
-      if (!(stream instanceof PDFRawStream) || omitted.has(stream)) continue
-      omitted.add(stream)
-      collect(stream.dict.lookupMaybe(name('Resources'), PDFDict))
-      for (const key of ['SMask', 'Mask']) {
-        const mask = stream.dict.lookup(name(key))
-        if (mask instanceof PDFRawStream) omitted.add(mask)
-      }
-    }
-  }
-  doc.getPages().forEach((page, index) => { if (!indices.has(index)) collect(page.node.Resources()) })
+  if (!drop) doc.getPages().forEach((page, index) => { if (!indices.has(index)) drawnObjects(page.node.Resources(), omitted) })
+  for (const [index, frame] of deleted) for (const image of imagesInFull(doc.getPage(index), frame)) omitted.delete(image)
   const textOf = (raw: PDFObject | undefined): string => {
     const object = context.lookup(raw)
     if (object instanceof PDFArray) return object.asArray().map(textOf).join('\n')
@@ -139,7 +145,7 @@ export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>) {
     return result
   }
   const cleanStream = (stream: PDFRawStream, inherited?: PDFDict) => {
-    if (omitted.has(stream)) throw new MessageError(msg('export.sharedObjects'))
+    if (omitted.has(stream)) throw new SharedObjectsError([])
     if (seen.has(stream)) return
     seen.add(stream)
     const dict = stream.dict
@@ -173,12 +179,16 @@ export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>) {
   for (const index of indices) {
     const page = pages[index], resources = page.node.Resources(), contents = page.node.get(name('Contents'))
     page.node.set(name('Resources'), prune(resources, contents ? resourceUses(textOf(contents)) : new Map()))
+    // Programs leave entries of their own at a page (history, file paths, author): only what a page needs to be shown stays.
+    for (const key of page.node.keys()) if (!PAGE_KEYS.has(key.decodeText())) page.node.delete(key)
     cleanDict(page.node)
     const annotations = page.node.Annots()
     if (annotations) for (const raw of annotations.asArray()) {
       const dict = context.lookup(raw)
       if (!(dict instanceof PDFDict)) throw unsafe()
       cleanDict(dict)
+      // An annotation's own name only serves replies to it (IRT, gone above) and may hold words of the text around it.
+      dict.delete(name('NM'))
       if (dict.get(name('Subtype'))?.toString() !== '/Widget') { dict.delete(name('P')); dict.delete(name('Parent')) }
     }
   }
@@ -205,9 +215,17 @@ export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>) {
     const set = uses.get(category) ?? new Set<string>(); for (const key of keys) set.add(key); uses.set(category, set)
   }
   root.set(name('DR'), prune(root.lookupMaybe(name('DR'), PDFDict), uses, true))
+  if (drop) {
+    // On any way a kept page may draw: resources, fonts, patterns, masks, appearances. Every page is named at once, so the caller can make them images too.
+    const gone = [...drop].map(ref => context.lookup(ref)), reaches = (...roots: (PDFObject | undefined)[]) => { const all = reachable(context, roots); return gone.some(object => object && all.has(object)) }
+    const sharing = [...indices].filter(index => reaches(...pages[index].node.entries().filter(([key]) => key !== name('Parent')).map(([, value]) => value)))
+    if (sharing.length || reaches(root.get(name('DR')))) throw new SharedObjectsError(sharing)
+  }
   // Fail closed if an uncommon retained object still reaches an omitted page.
   const allowed = new Set<PDFDict>([...indices].map(index => pages[index].node)), visited = new Set<unknown>()
-  const check = (raw: PDFObject | undefined) => {
+  // Here the keys are names the file chose, not meanings: a font called /A, a glyph called B.
+  const named = new Set(['Font', 'XObject', 'ExtGState', 'ColorSpace', 'Pattern', 'Shading', 'Properties', 'CharProcs'])
+  const check = (raw: PDFObject | undefined, names = false) => {
     const object = context.lookup(raw)
     if (!object || visited.has(object)) return
     visited.add(object)
@@ -215,13 +233,13 @@ export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>) {
     if (object instanceof PDFArray) { for (const value of object.asArray()) check(value); return }
     if (!(object instanceof PDFDict)) return
     // Auxiliary metadata/actions on retained fonts/resources can also contain private payloads.
-    cleanDict(object)
+    if (!names) cleanDict(object)
     const type = object.get(name('Type'))?.toString()
     if (type === '/Pages' || type === '/Catalog' || (type === '/Page' && !allowed.has(object))) throw unsafe()
     for (const [key, value] of object.entries()) {
       // Page tree parent is stripped by PDFObjectCopier.copyPDFPage.
       if (type === '/Page' && key.toString() === '/Parent') continue
-      check(value)
+      check(value, named.has(key.decodeText()))
     }
   }
   for (const index of indices) check(pages[index].node)

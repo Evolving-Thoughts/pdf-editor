@@ -69,7 +69,7 @@ interface InitialsPadding { along: (height: number) => number; across: (height: 
  */
 export function initialsAreas(unit: readonly GlyphBox[], padding: InitialsPadding): GlyphBox[] | null {
   const kept = keptGlyphs(unit)
-  if (!kept) return null
+  if (!kept || unit.some(glyph => glyph.line)) return null
   for (let i = 1; i < unit.length; i++) {
     const before = unit[i - 1], glyph = unit[i]
     if (before.word === glyph.word && (!sameLine(before, glyph) || glyph.left < before.left - TOLERANCE)) return null

@@ -190,7 +190,7 @@
 .vault-leftovers p .icon { color: var(--ink2); }
 .vault-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .vault-actions button, .vault-reset, .vault-lock { min-height: 40px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--paper); color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; }
-.vault-actions .vault-go, .vault-dialog .vault-go { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-color: var(--acc-btn); background: var(--acc-btn); color: var(--on-acc); font-weight: 600; }
+.vault-actions .vault-go:not(.vault-quiet), .vault-dialog .vault-go { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-color: var(--acc-btn); background: var(--acc-btn); color: var(--on-acc); font-weight: 600; }
 .vault-actions button:disabled { opacity: 0.6; cursor: default; }
 .vault-reset, .vault-lock { min-height: 32px; padding: 0; border: 0; background: none; color: var(--acc-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 .vault-lock { display: block; margin-top: 4px; }
@@ -222,3 +222,14 @@
 .details-remove { flex: none; padding: 9px; border: 0; background: none; color: var(--text); cursor: pointer; }
 .details-add { display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: none; color: var(--text); font: inherit; cursor: pointer; }
 .native-widget:has(.detail-suggest) { overflow: visible; z-index: 30; }
+
+/* In place of the app after a display error (CrashGuard): calm, one main action, nothing red. */
+.crash { flex: 1; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; width: 100%; max-width: 640px; margin-inline: auto; padding: 48px var(--space-4); background: var(--ground); color: var(--ink2); box-shadow: 0 0 0 100vmax var(--ground); clip-path: inset(0 -100vmax); }
+.crash h1 { margin: 0 0 var(--space-3); font-size: var(--text-headline); font-weight: 650; letter-spacing: -.02em; line-height: 1.2; text-wrap: balance; color: var(--ink); outline: none; }
+.crash p { margin: 0 0 var(--space-2); max-width: 60ch; font-size: var(--text-base); line-height: 1.5; text-wrap: pretty; }
+.crash .crash-standing { color: var(--ink); font-weight: 500; }
+.crash-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-4) 0 var(--space-3); }
+.crash-actions button { min-height: 44px; padding: 0 20px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--text-base); font-weight: 600; cursor: pointer; }
+.crash-actions .crash-show { border-color: var(--acc-btn); background: var(--acc-btn); color: var(--on-acc); }
+.crash-actions .crash-show:hover { border-color: var(--acc-btn-hover); background: var(--acc-btn-hover); }
+.crash .crash-note { font-size: var(--text-sm); }
