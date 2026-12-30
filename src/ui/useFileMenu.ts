@@ -12,6 +12,8 @@ export interface FileMenuChoices {
   visiblePageIndex(): number
   pageManagerOpen: boolean
   saving: boolean
+  /** No vault yet: nothing is saved by itself, and saving begins with setting it up. */
+  noVault: boolean
   /** Shortcuts are shown (a keyboard at hand). */
   showsKeys: boolean
   /** „Felder hervorheben“ belongs in the menu: native fields shown, on a phone. */
@@ -33,7 +35,7 @@ export function useFileMenu(choices: FileMenuChoices): FileMenuItem[] {
     { label: t.fileMenu.drafts, onSelect: () => {}, drafts: true },
     { label: t.details.open, onSelect: choices.onDetails },
     { label: saving ? t.fileMenu.saving : t.fileMenu.save, onSelect: choices.onSave, disabled: saving,
-      detail: t.fileMenu.saveDetail, ...(showsKeys ? { keys: { shown: t.fileMenu.saveKeys, aria: 'Control+S' } } : {}) },
+      detail: choices.noVault ? t.fileMenu.saveDetailNoVault : t.fileMenu.saveDetail, ...(showsKeys ? { keys: { shown: t.fileMenu.saveKeys, aria: 'Control+S' } } : {}) },
     { label: t.fileMenu.pages, checked: pageManagerOpen, lock: lock('managePages'),
       onSelect: () => mode.togglePages() },
     { label: t.fileMenu.info, lock: lock('documentDialog'), onSelect: () => views.openDialog('info', visiblePageIndex()) },

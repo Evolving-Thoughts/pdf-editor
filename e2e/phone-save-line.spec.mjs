@@ -1,14 +1,14 @@
-// Phones without an open vault: nothing is saved, so the line under the file name says „Nicht gespeichert“ whole, and the way
-// to the vault stands inside the 56 px head with a 44 px target that covers no other button.
-import { collectErrors, pageReady, pdfInput, vaultReady } from './browser-helper.mjs'
+// Phones without an open vault: a PDF only opened says „Unverändert“ and offers nothing. Once edited, nothing is saved, so the
+// line under the file name says „Nicht gespeichert“ whole, and „Speichern“ (or the way to a locked vault) stands inside the 56 px head with a 44 px target that covers no other button.
+import { chooseTool, collectErrors, pageReady, pdfInput, vaultReady } from './browser-helper.mjs'
 import { PDFDocument } from 'pdf-lib'
 import { join } from 'node:path'
 import { expect } from '@playwright/test'
 import { test } from './smoke-fixtures.mjs'
 
 const WORDS = {
-  de: { unsaved: 'Nicht gespeichert', none: 'Tresor einrichten', locked: 'Tresor entsperren' },
-  en: { unsaved: 'Not saved', none: 'Set up the vault', locked: 'Unlock the vault' },
+  de: { unsaved: 'Nicht gespeichert', unchanged: 'Unverändert', none: 'Jetzt speichern', locked: 'Tresor entsperren' },
+  en: { unsaved: 'Not saved', unchanged: 'Unchanged', none: 'Save now', locked: 'Unlock the vault' },
 }
 
 /** What of the words is seen: their box, and whether anything cuts or covers them. */
@@ -40,6 +40,13 @@ for (const locale of ['de', 'en']) test(`phone save line without an open vault (
     if (vault === 'locked') { await page.reload(); await vaultReady(page); await page.reload() }
     await pdfInput(page).setInputFiles(file)
     await pageReady(page)
+    if (vault === 'none') {
+      await expect.poll(() => seen(page, words.unchanged), 'only opened: nothing to save').not.toBeNull()
+      await expect(page.locator('.draft-save-status').getByRole('button')).toHaveCount(0)
+      await chooseTool(page, locale === 'de' ? 'Ausfüllen' : 'Fill in', 'tap')
+      await page.locator('.page').first().tap({ position: { x: 100, y: 200 } })
+      await page.keyboard.type('x')
+    }
     for (const width of [360, 375, 412]) {
       await page.setViewportSize({ width, height: 760 })
       const at = `${vault} at ${width}`

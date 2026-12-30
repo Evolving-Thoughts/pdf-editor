@@ -12,7 +12,7 @@
   .toolbar { flex-wrap: wrap; row-gap: 0; padding-block: 6px; }
   .bar-tasks { order: 3; width: 100%; justify-content: center; margin: 0; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--on2) 20%, transparent); }
   .bar-end { margin-left: auto; }
-  .more-menu-popover, .symbol-popover { left: auto; right: 0; }
+  .more-menu-popover { left: auto; right: 0; }
   /* Two rows: the file name shares the first row only with the right group (T25.6). */
   .toolbar .bar-file { max-width: min(320px, calc(100vw - var(--bar-rest))); }
   .toolbar { --bar-rest: 472px; }
@@ -62,7 +62,9 @@
   }
   /* No open vault: „Nicht gespeichert“ stands alone and whole, and the way to the vault takes the place of ⓘ, whose note speaks of
      saved drafts. Its room is kept free beside the file button, so the 44 px target covers nothing. */
-  .toolbar .bar-start { --vault-w: 72px; }
+  .toolbar .bar-start { --vault-w: 84px; }
+  /* Narrow phones: „Nicht gespeichert“ needs the room to stand whole. */
+  @media (max-width: 383px) { .toolbar .bar-start { --vault-w: 75px; } }
   .toolbar .draft-save-status:has(.save-brief-unsaved):not([data-problem]) .status-icon { display: none; }
   .toolbar .bar-start:has(.vault-open) { padding-right: var(--vault-w); }
   .toolbar .bar-start:has(.vault-open) .save-details { display: none; }
@@ -165,7 +167,7 @@
     box-shadow: var(--shadow-dialog);
   }
   .toolbar :is(.more-menu-popover, .file-menu-popover) button { min-height: 44px; }
-  .bar-tasks .symbol-popover:not(.stamp-popover) { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; }
+  .bar-tasks .symbol-popover:not(.stamp-popover) { width: auto; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; }
   .toolbar .bar-tasks .symbol-popover:not(.stamp-popover) button { width: auto; height: 44px; font-size: var(--text-title); }
   .bar-tasks .symbol-popover.stamp-popover { width: auto; }
   .page-rail { display: none; }

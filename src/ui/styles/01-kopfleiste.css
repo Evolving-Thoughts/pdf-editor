@@ -119,12 +119,12 @@
 @media (max-width: 1799px) {
   .bar-recent-word { position: absolute; left: 0; right: 0; bottom: 3px; margin: 0; line-height: 14px; text-align: center; }
   /* Under the icon it stands on the button: on a pressed one in the button's text colour. */
-  .bar-recent-slot:has([aria-pressed="true"]) .bar-recent-word { color: var(--shell); }
+  .bar-recent-slot:has(> [aria-pressed="true"], .bar-task:is([aria-pressed="true"], [aria-expanded="true"])) .bar-recent-word { color: var(--shell); }
   /* The button fills the place (its icon alone made it 40 px): the caption, centred on the place, then lies on it whole (T26.13b). */
   .toolbar .bar-recent-slot > :not(.bar-recent-word) { flex: 1 0 auto; }
   .toolbar .bar-recent-slot > .bar-recent, .toolbar .bar-recent-slot :is(.symbol-picker, .stamp-picker) > .bar-task { width: 100%; align-items: flex-start; padding-top: 5px; }
 }
-@media (max-width: 1799px) and (prefers-color-scheme: dark) { .bar-recent-slot:has([aria-pressed="true"]) .bar-recent-word { color: var(--ink); } }
+@media (max-width: 1799px) and (prefers-color-scheme: dark) { .bar-recent-slot:has(> [aria-pressed="true"], .bar-task:is([aria-pressed="true"], [aria-expanded="true"])) .bar-recent-word { color: var(--ink); } }
 @media (max-width: 640px) { .bar-recent-word { display: none; } }
 /* „Text ändern“ when nothing on the shown page can be changed: a small lock on the corner of its icon, so the button keeps its width
    and the file name its room (T26.11); the reason is in the tooltip and the description. */
@@ -249,7 +249,7 @@
    so it stands off the white page and the canvas in both schemes. */
 .tool-switch-note {
   position: fixed;
-  z-index: 60;
+  z-index: 27;
   left: 50%;
   bottom: 52px;
   box-sizing: border-box;

@@ -44,6 +44,10 @@ function forget(credentialId: Uint8Array<ArrayBuffer>) {
 
 export function browserPasskey(appName: string): PasskeyPort {
   let asking: AbortController | null = null
+  /** A passkey made for a setup whose second dialog (the one that gives the key) did not come through: the next try asks only
+   *  that again, with a fresh tap, instead of making another passkey. */
+  let made: Uint8Array<ArrayBuffer> | null = null
+  const giveUp = () => { if (made) forget(made); made = null }
   /** A fresh signal per dialog; `cancel` stops the one asking. */
   const ask = () => { asking = new AbortController(); return asking.signal }
   const secret = async (credentialId: Uint8Array<ArrayBuffer>, prfSalt: Uint8Array<ArrayBuffer>) => {
@@ -65,9 +69,20 @@ export function browserPasskey(appName: string): PasskeyPort {
   }
   return {
     secret,
-    cancel() { asking?.abort(); asking = null },
+    cancel() { asking?.abort(); asking = null; giveUp() },
     async create(prfSalt) {
       if (typeof PublicKeyCredential === 'undefined' || !navigator.credentials) throw new KeyProblem('unsupported')
+      if (made) {
+        const credentialId = made
+        try {
+          const given = await secret(credentialId, prfSalt)
+          made = null
+          return { credentialId, secret: given }
+        } catch (problem) {
+          giveUp()
+          throw problem
+        }
+      }
       let credential: PublicKeyCredential | null
       const signal = ask()
       try {
@@ -94,6 +109,11 @@ export function browserPasskey(appName: string): PasskeyPort {
         if (!prf?.enabled) throw new KeyProblem('noPrf')
         return { credentialId, secret: await secret(credentialId, prfSalt) }
       } catch (problem) {
+        // Some browsers refuse the second dialog without a tap of its own: the passkey waits for one more try.
+        if (problem instanceof KeyProblem && problem.reason === 'cancelled' && !signal.aborted) {
+          made = credentialId
+          throw new KeyProblem('confirm')
+        }
         forget(credentialId)
         throw problem
       }

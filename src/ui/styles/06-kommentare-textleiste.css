@@ -229,6 +229,9 @@ body:has(:is(.minibar, .image-options)[data-docked]) .app-footer :is(.view-dock,
   left: 0;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
+  /* As wide as its symbols, not as the button it hangs on; its own ink, not the dark bar's. */
+  width: max-content;
+  color: var(--text-h);
   gap: 2px;
   padding: 4px;
   background: var(--bg);
@@ -237,6 +240,9 @@ body:has(:is(.minibar, .image-options)[data-docked]) .app-footer :is(.view-dock,
   box-shadow: var(--shadow);
   z-index: 10;
 }
+
+/* The bar in two rows: the menu opens to the left of its button, so it stays on screen. */
+@media (max-width: 1439px) { .symbol-popover { left: auto; right: 0; } }
 
 .symbol-popover button {
   font: inherit;

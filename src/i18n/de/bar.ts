@@ -85,6 +85,7 @@ export const fileMenu = {
   saving: 'Wird gespeichert …',
   save: 'Jetzt speichern',
   saveDetail: 'Geschieht auch automatisch und bleibt auf diesem Gerät. Die PDF-Datei entsteht erst beim Exportieren.',
+  saveDetailNoVault: 'Bleibt verschlüsselt auf diesem Gerät. Beim ersten Mal richtest du dafür den Tresor ein, danach geschieht es automatisch.',
   saveKeys: 'Strg+S',
   pages: 'Seiten verwalten',
   info: 'Dokumentinfo …',

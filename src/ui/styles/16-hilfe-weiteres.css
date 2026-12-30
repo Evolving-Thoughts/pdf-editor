@@ -190,17 +190,20 @@
 .vault-leftovers p .icon { color: var(--ink2); }
 .vault-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .vault-actions button, .vault-reset, .vault-lock { min-height: 40px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--paper); color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; }
-.vault-actions .vault-go:not(.vault-quiet), .vault-dialog .vault-go { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-color: var(--acc-btn); background: var(--acc-btn); color: var(--on-acc); font-weight: 600; }
+.vault-actions .vault-go:not(.vault-quiet), :is(.vault-dialog, .details-dialog) .vault-go { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-color: var(--acc-btn); background: var(--acc-btn); color: var(--on-acc); font-weight: 600; }
 .vault-actions button:disabled { opacity: 0.6; cursor: default; }
-.vault-reset, .vault-lock { min-height: 32px; padding: 0; border: 0; background: none; color: var(--acc-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+button.vault-reset, button.vault-lock { min-height: 32px; padding: 0; border: 0; background: none; color: var(--acc-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 .vault-lock { display: block; margin-top: 4px; }
-.vault-dialog .vault-reset { margin-top: 12px; }
-.vault-dialog h2 { display: flex; align-items: center; gap: 8px; }
-.vault-dialog label + label { margin-top: 12px; }
+:is(.vault-dialog, .details-dialog) h2 { display: flex; align-items: center; gap: 8px; }
+:is(.vault-dialog, .details-dialog) form > * + * { margin-top: 12px; }
+@media (max-width: 640px) {
+  .vault-dialog .password-actions { flex-direction: column-reverse; }
+  .vault-dialog .password-actions button { flex: none; width: 100%; min-height: 44px; }
+}
 .vault-hint { color: var(--ink2); }
 .vault-problem { color: var(--red); }
 .draft-save-status .vault-open { margin-left: 4px; }
-@media (pointer: coarse), (max-width: 640px) { .vault-reset, .vault-lock { min-height: 44px; } }
+@media (pointer: coarse), (max-width: 640px) { button.vault-reset, button.vault-lock { min-height: 44px; } }
 
 /* T39.2: a new version waits while a document is open. */
 /* Codex 12: whether the app starts without a network, under the start page. */
@@ -219,6 +222,7 @@
 .details-row { display: flex; gap: 8px; align-items: end; }
 .details-row label { flex: 1; min-width: 0; font-size: var(--text-label); }
 .details-row select { display: block; width: 100%; margin-top: 6px; padding: 9px; font: inherit; }
+.details-row :is(select, input) { box-sizing: border-box; height: 44px; }
 .details-remove { flex: none; padding: 9px; border: 0; background: none; color: var(--text); cursor: pointer; }
 .details-add { display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: none; color: var(--text); font: inherit; cursor: pointer; }
 .native-widget:has(.detail-suggest) { overflow: visible; z-index: 30; }

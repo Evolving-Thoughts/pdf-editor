@@ -19,6 +19,8 @@ type VaultProblem =
   | 'storage'
   /** The passkey dialog ended otherwise (screen locked, authenticator gone, an error of its own): trying again may work. */
   | 'passkey'
+  /** The new passkey is made, but its key was not given yet: one more tap asks for it. */
+  | 'confirm'
 
 export type Vault =
   /** Reading whether a vault exists. */
@@ -51,7 +53,7 @@ export interface PasskeyPort {
   create(prfSalt: Uint8Array<ArrayBuffer>): Promise<{ credentialId: Uint8Array<ArrayBuffer>; secret: ArrayBuffer }>
   /** The secret the vault's passkey gives for `prfSalt`. */
   secret(credentialId: Uint8Array<ArrayBuffer>, prfSalt: Uint8Array<ArrayBuffer>): Promise<ArrayBuffer>
-  /** Stops the passkey dialog that is asking (locking meanwhile). */
+  /** Stops the passkey dialog that is asking (locking meanwhile) and gives up a passkey that still waits for its key. */
   cancel?(): void
 }
 
@@ -277,6 +279,7 @@ export class VaultSession {
   setUpWithPassword(password: string): Promise<boolean> {
     return this.run('password', true, async current => {
       if (!password) throw new KeyProblem('wrongKey')
+      this.ports.passkey.cancel?.()
       const salt = randomBytes(32), rounds = this.ports.rounds ?? PASSWORD_ROUNDS
       const key = await keyFromPassword(password, salt, rounds)
       return createVault(await this.database(), key, { method: 'password', rounds, salt }, current)
@@ -315,6 +318,7 @@ export class VaultSession {
   /** The message was seen: back to what is stored. */
   acknowledge() {
     if (this.state.kind !== 'failed') return
+    if (this.state.reason === 'confirm') this.ports.passkey.cancel?.()
     if (this.state.method) this.set({ kind: 'locked', method: this.state.method })
     else void this.start()
   }

@@ -34,7 +34,7 @@ interface StartPageProps {
   onDeleteDraft: (id: string) => Promise<boolean>
   /** The vault (T39.1): the list shows only while it is open. */
   vault: Vault
-  /** Set up or unlock. */
+  /** Unlocks. */
   onVault: () => void
   onLockVault: () => void
   /** „Eigene Angaben …“ (T39.3). */
@@ -53,7 +53,10 @@ export function StartPage({
   vault, onVault, onLockVault, onDetails, onResetVault, leftovers, leftoverWords, onEncryptLeftovers, onDeleteLeftovers,
 }: StartPageProps) {
   const open = vault.kind === 'open'
-  const noVault = vault.kind === 'none' || (vault.kind === 'failed' && vault.method === null)
+  const noVault = vault.kind === 'none' || (vault.kind === 'failed' && vault.method === null) || (vault.kind === 'unlocking' && vault.setup)
+  // Nothing of the vault before it is needed: without one there is no list, and the page does not speak of either.
+  const showRecent = open || (!noVault && vault.kind !== 'checking') || !!notice || !!leftoverWords
+  const kept = !noVault && vault.kind !== 'checking'
   const recentTitle = useRef<HTMLHeadingElement>(null)
   const openButton = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLUListElement>(null)
@@ -63,10 +66,10 @@ export function StartPage({
   useEffect(() => { if (focusRecent) recentTitle.current?.focus() }, [focusRecent])
 
   return (
-    <main className="start" aria-labelledby="start-title">
+    <main className="start" aria-labelledby="start-title" data-vault={noVault ? 'none' : vault.kind}>
       <h1 id="start-title" className="start-title">{t.start.title}</h1>
 
-      <section className="start-open" aria-label={t.start.openRegion} data-empty={noDrafts || undefined}>
+      <section className="start-open" aria-label={t.start.openRegion} data-empty={noDrafts || !showRecent || undefined}>
         {/* Dropping works anywhere in the app; this area says so and opens the file picker. */}
         <div className="drop" data-dragging={dragging || undefined} onClick={event => { if (event.target === event.currentTarget) onOpenPdf() }}>
           <span className="drop-icon" aria-hidden="true"><Icon name="upload" size={24} /></span>
@@ -79,7 +82,7 @@ export function StartPage({
         {loading && <p role="status" className="start-status">{t.start.loading}</p>}
         {problem && <p role="alert" className="error start-error">{problem}</p>}
 
-        <h2 id="recent-title" ref={recentTitle} tabIndex={-1} className="recent-title">{t.start.recent}</h2>
+        {showRecent && <h2 id="recent-title" ref={recentTitle} tabIndex={-1} className="recent-title">{t.start.recent}</h2>}
         {notice && <p className="recent-notice"><Icon name="check" size={16} />{notice}</p>}
         {leftoverWords && <div className="vault-leftovers" role="group" aria-label={t.vault.name}>
           <p><Icon name="warning" size={16} />{t.vault.leftovers(leftoverWords)}</p>
@@ -90,12 +93,12 @@ export function StartPage({
             <button type="button" disabled={leftovers.kind !== 'present'} onClick={onDeleteLeftovers}>{t.vault.deleteLeftovers}</button>
           </div>}
         </div>}
-        {!open && <div className="vault-state" aria-busy={vault.kind === 'checking' || vault.kind === 'unlocking'}>
-          <p className="recent-empty"><Icon name="lock" size={16} />{noVault ? t.vault.noneNote : vault.kind === 'unlocking' ? t.vault.unlocking : vault.kind === 'checking' ? '' : t.vault.lockedNote}</p>
-          {vault.kind !== 'checking' && <div className="vault-actions">
-            <button type="button" className="vault-go vault-quiet" disabled={vault.kind === 'unlocking'} onClick={onVault}>{noVault ? t.vault.setUp : t.vault.unlock}</button>
-            {!noVault && <button type="button" className="vault-reset" onClick={onResetVault}>{t.vault.reset}</button>}
-          </div>}
+        {!open && !noVault && vault.kind !== 'checking' && <div className="vault-state" aria-busy={vault.kind === 'unlocking'}>
+          <p className="recent-empty"><Icon name="lock" size={16} />{vault.kind === 'unlocking' ? t.vault.unlocking : t.vault.lockedNote}</p>
+          <div className="vault-actions">
+            <button type="button" className="vault-go vault-quiet" disabled={vault.kind === 'unlocking'} onClick={onVault}>{t.vault.unlock}</button>
+            <button type="button" className="vault-reset" onClick={onResetVault}>{t.vault.reset}</button>
+          </div>
         </div>}
         {open && <div className="recent" aria-busy={!draftsLoaded}>
           {draftsError && <p className="recent-empty" role="status">{draftsError}</p>}
@@ -134,14 +137,14 @@ export function StartPage({
           {draftsUnreadable > 0 && <p className="recent-empty">{t.drafts.unreadable(draftsUnreadable)}</p>}
         </div>}
         <div className="start-note">
-          {!noVault && <Icon name="lock" size={18} />}
+          {kept && <Icon name="lock" size={18} />}
           <div>
-            {!noVault && t.start.draftsHere}
+            {kept && t.start.draftsHere}
             {open && <button type="button" className="vault-lock" onClick={onDetails}>{t.details.open}</button>}
             {open && <button type="button" className="vault-lock" onClick={onLockVault}>{t.vault.lock}</button>}
             <details>
               <summary>{t.common.moreAbout}<Icon name="chevron-down" size={16} /></summary>
-              <p>{t.start.draftsMore}</p>
+              <p>{kept ? t.start.draftsMore : t.vault.nothingKept}</p>
               <HelpLink topic="datenschutz" />
             </details>
           </div>

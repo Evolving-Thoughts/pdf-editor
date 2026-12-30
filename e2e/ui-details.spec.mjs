@@ -21,11 +21,12 @@ test('menu, search note and start page', async ({ launchBrowser, baseURL, artifa
   const p = await browser.newPage({ viewport: { width: 1280, height: 800 }, vault: false })
   collectErrors(p, errors)
   await p.goto(baseURL)
-  // One leading button; scanning and the vault stand beside it.
+  // One leading button; scanning stands beside it. Nothing speaks of the vault before it is needed.
   const fill = name => p.locator('.start').getByRole('button', { name, exact: true }).evaluate(button => getComputedStyle(button).backgroundColor)
   const lead = await fill('PDF öffnen')
   assert.notEqual(await fill('Mit der Kamera scannen'), lead)
-  assert.notEqual(await fill('Tresor einrichten'), lead)
+  await p.locator('.start[data-vault="none"]').waitFor()
+  assert.doesNotMatch(await p.locator('.start').innerText(), /Tresor/)
   await p.screenshot({ path: join(out, 'start.png') })
 
   await pdfInput(p).setInputFiles(pdf('vertrag.pdf', await letter()))

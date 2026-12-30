@@ -573,7 +573,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, session, snapshot
             >
               {t.common.cancel}
             </button>
-            <button disabled={working} onClick={() => { setProblem(null)
+            <button className="export-primary" disabled={working} onClick={() => { setProblem(null)
               if (source === 'scan') { setInserting(false); onScan?.(position) }
               else if (source === 'text') void session.insert({ kind: 'text', text }, position)
               else if (file) void session.insert({ kind: 'file', file }, position)

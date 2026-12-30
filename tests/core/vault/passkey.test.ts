@@ -28,13 +28,46 @@ test('a passkey dialog that ends with another error is a passkey problem, not a 
 
 const made = (prf: object) => ({ rawId: new Uint8Array([1, 2, 3]).buffer, getClientExtensionResults: () => ({ prf }) })
 
-test('a new passkey whose second step fails in any way is given up, so no passkey without a vault stays behind', async () => {
-  const { signalUnknownCredential } = browser({
-    create: async () => made({ enabled: true }),
-    get: async () => { throw new DOMException('closed', 'NotAllowedError') },
-  })
-  expect(await reason(browserPasskey('PDF').create(salt))).toBe('cancelled')
-  expect(signalUnknownCredential).toHaveBeenCalledWith({ rpId: 'localhost', credentialId: 'AQID' })
+test('a new passkey whose second step breaks or gives no key is given up, so no passkey without a vault stays behind', async () => {
+  for (const [get, why] of [
+    [async () => { throw new DOMException('gone', 'UnknownError') }, 'passkey'],
+    [async () => made({}), 'noPrf'],
+  ] as const) {
+    const { signalUnknownCredential } = browser({ create: async () => made({ enabled: true }), get })
+    expect(await reason(browserPasskey('PDF').create(salt))).toBe(why)
+    expect(signalUnknownCredential).toHaveBeenCalledWith({ rpId: 'localhost', credentialId: 'AQID' })
+  }
+})
+
+test('the browser refuses the second dialog without a tap of its own: the next try asks the same passkey and makes no other', async () => {
+  const create = vi.fn(async () => made({ enabled: true }))
+  let refuse = true
+  const { signalUnknownCredential } = browser({ create, get: async () => {
+    if (refuse) throw new DOMException('no user activation', 'NotAllowedError')
+    return made({ results: { first: new Uint8Array(32).fill(7) } })
+  } })
+  const passkey = browserPasskey('PDF')
+  expect(await reason(passkey.create(salt))).toBe('confirm')
+  expect(signalUnknownCredential).not.toHaveBeenCalled()
+  refuse = false
+  const given = await passkey.create(salt)
+  expect(create).toHaveBeenCalledOnce()
+  expect([...given.credentialId]).toEqual([1, 2, 3])
+  expect(new Uint8Array(given.secret)[0]).toBe(7)
+})
+
+test('a passkey still waiting for its key is given up when the setup ends or its second try fails, too', async () => {
+  const refused = () => browser({ create: async () => made({ enabled: true }), get: async () => { throw new DOMException('closed', 'NotAllowedError') } })
+  let { signalUnknownCredential } = refused()
+  const left = browserPasskey('PDF')
+  expect(await reason(left.create(salt))).toBe('confirm')
+  left.cancel?.()
+  expect(signalUnknownCredential).toHaveBeenCalledOnce()
+  ;({ signalUnknownCredential } = refused())
+  const twice = browserPasskey('PDF')
+  expect(await reason(twice.create(salt))).toBe('confirm')
+  expect(await reason(twice.create(salt))).toBe('cancelled')
+  expect(signalUnknownCredential).toHaveBeenCalledOnce()
 })
 
 test('cancelling stops the passkey dialog that is asking', async () => {

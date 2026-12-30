@@ -136,10 +136,11 @@
 }
 
 
-/* Element toolbars float above all app chrome (FloatingBar) and are never clipped by the page. */
+/* Element toolbars float above the page (FloatingBar) and are never clipped by it; the menus of the head (30) and the phone sheets
+   with their scrim (28) lie above them. */
 .floating-bar {
   position: fixed;
-  z-index: 60;
+  z-index: 27;
 }
 
 .minibar {

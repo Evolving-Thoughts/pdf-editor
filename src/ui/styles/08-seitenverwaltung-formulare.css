@@ -35,6 +35,8 @@
 .page-insert-dialog label { margin-top: 12px; }
 .page-insert-dialog textarea { min-height: 100px; }
 .page-insert-dialog p { font-size: var(--text-sm); }
+.page-insert-dialog .export-primary { background: var(--acc-btn); border-color: var(--acc-btn); color: var(--on-acc); }
+.page-insert-dialog .export-primary:hover:not(:disabled) { background: var(--acc-btn-hover); border-color: var(--acc-btn-hover); }
 .page-manager-error { color: var(--red); }
 .page-manager button:focus-visible,.page-manager input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 @media(max-width:700px) {
