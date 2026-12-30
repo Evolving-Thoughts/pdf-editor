@@ -85,6 +85,7 @@ export const fileMenu: typeof De.fileMenu = {
   saving: 'Saving …',
   save: 'Save now',
   saveDetail: 'Also happens automatically and stays on this device. The PDF file is only made when you export.',
+  saveDetailNoVault: 'Stays encrypted on this device. The first time, you set up the vault for it; after that it happens automatically.',
   saveKeys: 'Ctrl+S',
   pages: 'Manage pages',
   info: 'Document info …',

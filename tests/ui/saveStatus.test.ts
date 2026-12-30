@@ -61,8 +61,10 @@ test('in English the line keeps its shape and still ends with where the draft li
 })
 
 test('without an open vault the line says that nothing is saved, as a state and not as an alert (T39.1)', () => {
-  const none = saveStatus({ manual: null, auto: { kind: 'idle' }, time: null, vault: 'none' })
-  expect(none).toMatchObject({ text: 'Nicht gespeichert – ohne Tresor merkt sich die App nichts', problem: null, icon: 'lock', at: null })
+  const none = saveStatus({ manual: null, auto: { kind: 'idle' }, time: null, vault: 'none', edited: true })
+  expect(none).toMatchObject({ text: 'Nicht gespeichert – beim Schließen gehen die Änderungen verloren', problem: null, brief: 'Nicht gespeichert', unsaved: true, at: null })
+  // Only opened: nothing to lose, so nothing about saving or a vault.
+  expect(saveStatus({ manual: null, auto: { kind: 'idle' }, time: null, vault: 'none' })).toMatchObject({ text: 'Unverändert', brief: 'Unverändert', problem: null })
   expect(saveStatus({ manual: 'saved', auto: { kind: 'idle' }, time: '10:42', vault: 'locked' }).text).toBe('Nicht gespeichert – der Tresor ist gesperrt')
 })
 

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import {
-  collectErrors, draftEntry, openDrafts, pageReady, pdfInput, setUpVault, unlockVault, vaultDialog, VAULT_PASSWORD,
+  chooseTool, collectErrors, draftEntry, openDrafts, pageReady, pdfInput, savedStatus, setUpVault, unlockVault, vaultButton, vaultDialog, VAULT_PASSWORD,
   withPasswordVault,
 } from './browser-helper.mjs'
 import { test } from './smoke-fixtures.mjs'
@@ -63,6 +63,14 @@ const writeOldData = (page, pdfText) => page.evaluate(async ({ name, pdfText }) 
   localStorage.setItem('pdf-editor-stamps', JSON.stringify([{ id: 'own', text: 'GEPRÜFT MUSTERFRAU', color: '#1f6a3a', dated: false }]))
 }, { name: OLD_FILE, pdfText })
 
+/** One edit: a text box on the page. */
+async function stamp(page) {
+  await chooseTool(page, 'Ausfüllen')
+  await page.locator('.page').first().click({ position: { x: 200, y: 300 } })
+  await page.keyboard.type('Bearbeitet')
+  await page.keyboard.press('Escape')
+}
+
 async function virtualAuthenticator(page) {
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('WebAuthn.enable')
@@ -89,7 +97,7 @@ try {
   await page.reload()
   const leftovers = page.locator('.vault-leftovers')
   await leftovers.getByText('Aus einer früheren Version liegen noch unverschlüsselt in diesem Browser: 1 PDF, eine Unterschrift, 1 eigener Stempel.').waitFor()
-  await page.getByText('Kein Tresor eingerichtet: Die App merkt sich nichts in diesem Browser.').waitFor()
+  await page.locator('.start[data-vault="none"]').waitFor()
   assert.deepEqual(await plaintextIn(page, [OLD_FILE, '0.111222', 'MUSTERFRAU']), [OLD_FILE, '0.111222', 'MUSTERFRAU'], 'nothing is deleted before the person decides')
   await leftovers.getByRole('button', { name: 'In den Tresor legen' }).click()
   const dialog = vaultDialog(page)
@@ -131,7 +139,7 @@ try {
   const reset = page.getByRole('dialog', { name: 'Tresor zurücksetzen?', exact: true })
   await reset.getByText('Das kann nicht rückgängig gemacht werden.', { exact: false }).waitFor()
   await reset.getByRole('button', { name: 'Alles löschen', exact: true }).click()
-  await page.getByText('Kein Tresor eingerichtet: Die App merkt sich nichts in diesem Browser.').waitFor()
+  await page.locator('.start[data-vault="none"]').waitFor()
   if (await vaultDialog(page).count()) await vaultDialog(page).getByRole('button', { name: 'Ohne Tresor weiter' }).click()
   const counts = await page.evaluate(async () => {
     const db = await new Promise(resolve => { const r = indexedDB.open('pdf-editor-vault'); r.onsuccess = () => resolve(r.result) })
@@ -152,7 +160,18 @@ try {
   const second = await passwordContext.newPage()
   collectErrors(second, errors)
   await second.goto(baseUrl)
-  await second.locator('.start .vault-state .vault-go').click()
+  // Asked only when something is to be kept: the start page and a document just opened do not speak of a vault.
+  await second.locator('.start[data-vault="none"]').waitFor()
+  assert.doesNotMatch(await second.locator('.start').innerText(), /Tresor/, 'the start page')
+  await pdfInput(second).setInputFiles({ name: FILE, mimeType: 'application/pdf', buffer: pdf })
+  await pageReady(second)
+  const line = second.locator('.draft-save-status')
+  await line.getByText('Unverändert').waitFor()
+  assert.equal(await line.getByRole('button').count(), 0, 'nothing to save yet')
+  await stamp(second)
+  await line.getByText('Nicht gespeichert – beim Schließen gehen die Änderungen verloren').waitFor()
+  assert.equal(await vaultDialog(second).count(), 0, 'an edit asks nothing')
+  await line.getByRole('button', { name: 'Jetzt speichern', exact: true }).click()
   await vaultDialog(second).getByText('Vergisst du das Passwort', { exact: false }).waitFor()
   await vaultDialog(second).getByLabel('Passwort für den Tresor').fill('kurz')
   await vaultDialog(second).getByLabel('Passwort wiederholen').fill('kurz')
@@ -160,9 +179,7 @@ try {
   await vaultDialog(second).getByText('Das Passwort braucht mindestens 8 Zeichen.').waitFor()
   await vaultDialog(second).getByRole('button', { name: 'Ohne Tresor weiter', exact: true }).click()
   await setUpVault(second)
-  await pdfInput(second).setInputFiles({ name: FILE, mimeType: 'application/pdf', buffer: pdf })
-  await pageReady(second)
-  await second.waitForTimeout(800)
+  await savedStatus(second).waitFor()
   await second.reload()
   await second.locator('.start .vault-state .vault-go').click()
   await vaultDialog(second).getByLabel('Passwort für den Tresor').fill('falsches-passwort')
@@ -183,12 +200,43 @@ try {
   await third.goto(baseUrl)
   await pdfInput(third).setInputFiles({ name: FILE, mimeType: 'application/pdf', buffer: pdf })
   await pageReady(third)
-  await third.locator('.draft-save-status').getByText('Nicht gespeichert – ohne Tresor merkt sich die App nichts').waitFor()
+  await stamp(third)
+  await third.locator('.draft-save-status').getByText('Nicht gespeichert – beim Schließen gehen die Änderungen verloren').waitFor()
   await third.waitForTimeout(800)
   assert.deepEqual(await plaintextIn(third, [FILE, SECRET, '%PDF-1']), [], 'declined: nothing is stored')
   await third.reload()
-  await third.getByText('Kein Tresor eingerichtet: Die App merkt sich nichts in diesem Browser.').waitFor()
+  await third.locator('.start[data-vault="none"]').waitFor()
   await plain.close()
+
+  // 6. The passkey does not come through (Brave on a phone): the dialog hangs or is refused, and the password is always a way.
+  for (const passkey of ['hangs', 'refused']) {
+    const stuck = await browser.newContext({ viewport: { width: 1440, height: 900 }, passkeys: true })
+    await stuck.addInitScript(passkey => {
+      PublicKeyCredential.getClientCapabilities = async () => ({ 'extension:prf': true })
+      navigator.credentials.create = ({ signal }) => new Promise((_, reject) => {
+        if (passkey === 'refused') reject(new DOMException('no', 'NotAllowedError'))
+        signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+      })
+    }, passkey)
+    const fourth = await stuck.newPage()
+    collectErrors(fourth, errors)
+    await fourth.goto(baseUrl)
+    await pdfInput(fourth).setInputFiles({ name: FILE, mimeType: 'application/pdf', buffer: pdf })
+    await pageReady(fourth)
+    await stamp(fourth)
+    await vaultButton(fourth).click()
+    const ask = vaultDialog(fourth)
+    assert.equal(await ask.getByText('Safari', { exact: false }).count(), 0, 'Safari is named only in Safari')
+    await ask.getByRole('button', { name: 'Mit Passkey einrichten', exact: true }).click()
+    if (passkey === 'hangs') await ask.getByText('Dein Gerät fragt nicht nach dem Passkey?', { exact: false }).waitFor()
+    await ask.getByRole('button', { name: 'Stattdessen ein Passwort nehmen', exact: true }).click()
+    assert.equal(await ask.getByRole('alert').count(), 0, 'the failure is settled by the choice')
+    await ask.getByLabel('Passwort für den Tresor').fill(VAULT_PASSWORD)
+    await ask.getByLabel('Passwort wiederholen').fill(VAULT_PASSWORD)
+    await ask.getByRole('button', { name: 'Mit Passwort einrichten', exact: true }).click()
+    await savedStatus(fourth).waitFor()
+    await stuck.close()
+  }
 
   assert.deepEqual(errors, [])
   console.log('vault smoke: ok')

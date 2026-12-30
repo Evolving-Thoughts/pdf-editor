@@ -21,10 +21,10 @@ test('early start', async ({ launchBrowser, baseURL, artifactDir }) => {
     const held = new Promise(resolve => { arrive = resolve })
     await page.route(APP, async route => { await held; await route.continue() })
     await page.goto(baseURL)
-    await page.getByRole('heading', { name: 'Zuletzt bearbeitet' }).waitFor()
+    await page.locator('.start[data-vault="checking"]').waitFor()
     return { page, arrive }
   }
-  const loaded = page => page.getByRole('button', { name: 'Tresor einrichten' }).waitFor()
+  const loaded = page => page.locator('.start[data-vault="none"]').waitFor()
 
   await Promise.all([
     (async () => { // chosen before the editor is there

@@ -349,9 +349,12 @@ export default function App({ core }: { core: AppCore }) {
   const visibleSave = manualFor(manual, activeDraftId)
   const lastSavedAt = drafts.find(draft => draft.id === activeDraftId)?.updatedAt
   const savedTime = lastSavedAt === undefined ? null : saveTime(lastSavedAt)
-  const vaultLine = vaultKind === 'open' ? 'open' : vaultKind === 'none' || (vault.state.kind === 'failed' && !vault.state.method) ? 'none' : 'locked'
+  const vaultLine = vaultKind === 'open' ? 'open' : vaultKind === 'none' || (vault.state.kind === 'failed' && !vault.state.method) || (vault.state.kind === 'unlocking' && vault.state.setup) ? 'none' : 'locked'
+  // A PDF made here (a scan) is lost entirely, even without edits.
+  const changedHere = !!session.draft?.madeHere || exportChange(store.state, store.canUndo, session.draft?.asOpened) !== 'unchanged'
+    || (sourceTextOpen ? sourceDrafts.length : Object.keys(session.draft?.sourceDrafts ?? {}).length) > 0
   const saveLine = saveStatus({ manual: visibleSave.kind === 'none' ? null : visibleSave.kind, auto: autoSaveFor(autoSave, activeDraftId), time: savedTime, heldForPages, pending: savePending, loose: looseText, vault: vaultLine,
-    edited: exportChange(store.state, store.canUndo, session.draft?.asOpened) !== 'unchanged' })
+    edited: changedHere })
 
   const documentView = !pageManagerOpen && !sourceTextOpen && !tableOpen
   // Known without the display too: drawn again after an error, the document stands at this page.
@@ -361,7 +364,7 @@ export default function App({ core }: { core: AppCore }) {
   const showsKeys = keysAtHand
   const highlightToggle = documentView && !pageBusy && nativeWidgets.length > 0
   const fileItems = useFileMenu({
-    lock, views, mode, visiblePageIndex, pageManagerOpen, saving: visibleSave.kind === 'saving', showsKeys,
+    lock, views, mode, visiblePageIndex, pageManagerOpen, saving: visibleSave.kind === 'saving', showsKeys, noVault: vaultLine === 'none',
     highlightEntry: highlightToggle && phoneLayout, highlightFields,
     onOpen: () => fileInputRef.current?.click(),
     onScan: gap => scan.open({ kind: 'either', gap }),
@@ -448,7 +451,8 @@ export default function App({ core }: { core: AppCore }) {
   }
 
   /** The save line and its „Details“: in the footer, on phones under the file name in the head (T26.10). */
-  const saveStatusLine = pdf && <SaveLine line={saveLine} phone={phoneLayout} vault={vaultLine}
+  const saveStatusLine = pdf && <SaveLine line={saveLine} phone={phoneLayout} kept={vaultLine !== 'none'}
+    offer={vaultLine === 'locked' ? 'unlock' : vaultLine === 'none' && (changedHere || looseText) ? 'save' : null} onSave={() => void onManualSave()}
     onRetry={() => { if (heldForPages) session.retryPages(); else void onManualSave() }} onRecent={() => showFileList('drafts')} onVault={() => void requestVault()}
     update={{ ready: appUpdate.state.kind === 'ready', apply: () => void appUpdate.apply() }} />
 
@@ -572,8 +576,8 @@ export default function App({ core }: { core: AppCore }) {
         loadProblem={signatureMemory.state.kind === 'failed' && signatureMemory.state.action === 'load' ? signatureMemory.state.message : null}
         onClose={() => mode.signStep(null)}
         onSet={(signature, remember) => {
-          // Remembered only in the vault: set up or unlocked first if needed; without it the save says so.
-          if (remember) void requestVault().then(() => signatureMemory.save(signature))
+          // Remembered only in the vault: set up or unlocked first if needed. Declined there, it is a choice, not a failure.
+          if (remember) void requestVault().then(open => { if (open) void signatureMemory.save(signature) })
           armSignature(signature)
         }} />}
       {detailsOpen && <DetailsDialog details={ownDetails} onDone={saved => { closeDetails(); if (saved) setNotice(t.details.saved) }} />}

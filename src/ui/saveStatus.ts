@@ -19,7 +19,8 @@ interface SaveStatusInput {
   pending?: boolean
   /** Text in a field that no save covers until it is taken (a fragment in „Text ändern“). */
   loose?: boolean
-  /** No open vault (T39.1): nothing is saved. `none` without a vault, `locked` with a locked one. */
+  /** No open vault (T39.1): nothing is saved. `none` without a vault (said only once there is something to lose), `locked` with
+   *  a locked one. */
   vault?: 'open' | 'none' | 'locked'
   /** The document differs from the file as opened (a reopened draft with edits, too): phones then do not say „Unverändert“. */
   edited?: boolean
@@ -52,7 +53,10 @@ const PROBLEM = { text: null, quiet: false, icon: 'device', brief: null, at: nul
  *  before an older „Gespeichert“. */
 export function saveStatus({ manual, auto, time, heldForPages = false, pending = false, loose = false, vault = 'open', edited = false }: SaveStatusInput): SaveStatusLine {
   // Said in the line, not as an alert: it is the chosen state, not a failure.
-  if (vault !== 'open') return { text: vault === 'none' ? t.vault.lineNone : t.vault.lineLocked, quiet: true, problem: null, icon: 'lock', brief: t.vault.lineBriefNone, unsaved: true, at: null }
+  if (vault === 'none') return edited || loose
+    ? { text: t.vault.lineNone, quiet: true, problem: null, icon: 'device', brief: t.vault.lineBriefNone, unsaved: true, at: null }
+    : { text: t.pages.save.unchanged, quiet: true, problem: null, icon: 'device', brief: t.pages.save.unchanged, unsaved: true, at: null }
+  if (vault === 'locked') return { text: t.vault.lineLocked, quiet: true, problem: null, icon: 'lock', brief: t.vault.lineBriefNone, unsaved: true, at: null }
   const at = time ? ` · ${time}` : '', words = t.pages.save, where = onDevice()
   if (heldForPages) return { ...PROBLEM, problem: words.heldForPages }
   // Every failed save also ends the automatic one, so the reason stands there.

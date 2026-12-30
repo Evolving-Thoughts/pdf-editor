@@ -58,7 +58,7 @@ Die automatisch in diesem Browser gespeicherten PDFs mit ihrem Bearbeitungsstand
 _Avoid_: Entwurf
 
 **Tresor** (EN: vault):
-Der verschlüsselte Speicher dieses Browsers: Alles, was die App sich merkt (Zuletzt bearbeitet, gemerkte Unterschrift, eigene Stempel, eigene Angaben), liegt nur in ihm. Der Schlüssel kommt aus einem Passkey, nur wo das nicht geht aus einem Passwort; er bleibt im Speicher des Tabs. Zustände: kein Tresor, gesperrt, wird entsperrt, offen, gescheitert. Nach dem Neuladen gesperrt. „Tresor zurücksetzen“ löscht alles darin.
+Der verschlüsselte Speicher dieses Browsers: Alles, was die App sich merkt (Zuletzt bearbeitet, gemerkte Unterschrift, eigene Stempel, eigene Angaben), liegt nur in ihm. Der Schlüssel kommt aus einem Passkey, nur wo das nicht geht oder nicht zustande kommt aus einem Passwort; er bleibt im Speicher des Tabs. Eingerichtet wird er erst, wenn zum ersten Mal etwas gemerkt werden soll. Zustände: kein Tresor, gesperrt, wird entsperrt, offen, gescheitert. Nach dem Neuladen gesperrt. „Tresor zurücksetzen“ löscht alles darin.
 _Avoid_: Safe, verschlüsselter Speicher, Schlüsselbund
 
 **Altdaten** (EN: unencrypted data from an earlier version):

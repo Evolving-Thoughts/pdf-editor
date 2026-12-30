@@ -148,11 +148,14 @@
 .search-redact .word-keep label { display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--ink2); white-space: nowrap; }
 .search-redact .word-keep select, .sensitive-dialog select { font: inherit; font-size: var(--text-label); min-height: 40px; padding: 4px 8px; border: 1px solid var(--field-edge); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); }
 .sensitive-dialog { width: 600px; }
+.sensitive-dialog > label { margin-top: 12px; }
+.sensitive-dialog > input + p { margin-top: 6px; }
 .sensitive-dialog:modal, .sensitive-results { overscroll-behavior: contain; }
 .sensitive-dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .sensitive-dialog .word-keep { margin: 8px 0; }
 .sensitive-dialog .word-keep label { display: flex; align-items: center; gap: 8px; font-size: var(--text-label); }
-.sensitive-dialog .word-keep select { width: auto; margin: 0; }
+.sensitive-dialog .word-keep label > span { flex: none; }
+.sensitive-dialog .word-keep select { width: auto; min-width: 0; margin: 0; }
 .sensitive-results { display: grid; gap: 10px; max-height: 50svh; overflow: auto; padding-right: 4px; }
 .sensitive-group { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; margin: 0; min-width: 0; }
 .sensitive-group ul { list-style: none; margin: 6px 0 0; padding: 0 0 0 26px; display: grid; gap: 4px; }

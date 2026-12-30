@@ -244,7 +244,24 @@ export const vaultDialog = page => page.getByRole('dialog', { name: /^(Tresor (e
 export const withPasswordVault = target => target.addInitScript(() => {
   if (globalThis.PublicKeyCredential) PublicKeyCredential.getClientCapabilities = async () => ({ 'extension:prf': false })
 })
-/** The button that sets up or unlocks: on the start page, or in the save line of an open document. */
+/** A password vault as another tab would have set it up (vaultDb.ts, sealing.ts), locked. The start page does not offer one before
+ *  it is needed, so smokes that only need a vault do not go through the dialog; vault-smoke does. */
+const placeVault = (page, password) => page.evaluate(async password => {
+  const text = value => new TextEncoder().encode(value), rounds = 1000
+  const salt = crypto.getRandomValues(new Uint8Array(32)), iv = crypto.getRandomValues(new Uint8Array(12))
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
+  const base = await crypto.subtle.importKey('raw', text(password), 'PBKDF2', false, ['deriveKey'])
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-512', salt, iterations: rounds }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt'])
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: text(`${id}/check`) }, key, text('pdf-editor vault'))
+  const db = await new Promise((resolve, reject) => { const r = indexedDB.open('pdf-editor-vault'); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error) })
+  const write = db.transaction('meta', 'readwrite')
+  write.objectStore('meta').put({ method: 'password', rounds, salt, id, createdAt: Date.now(), check: { v: 1, iv, data } }, 'config')
+  await new Promise((resolve, reject) => { write.oncomplete = resolve; write.onabort = () => reject(write.error) })
+  db.close()
+  const channel = new BroadcastChannel('pdf-editor-vault')
+  channel.postMessage('changed'); channel.close()
+}, password)
+/** The button that unlocks (start page or save line), or „Jetzt speichern“ of an edited document, which asks to set up. */
 export const vaultButton = page => page.locator('.start .vault-state .vault-go, .draft-save-status .vault-open').first()
 async function fillVaultDialog(page, setUp, password = VAULT_PASSWORD) {
   const dialog = vaultDialog(page)
@@ -257,13 +274,17 @@ async function fillVaultDialog(page, setUp, password = VAULT_PASSWORD) {
  *  Call it before editing when a later reload should find the draft. */
 export async function vaultReady(page, password = VAULT_PASSWORD) {
   // The app shows the start page, or a document; checking the vault takes a moment.
-  const settled = page.locator('.start .vault-state[aria-busy="false"] .vault-go, .start .recent, header.toolbar .bar-file').first()
+  const settled = page.locator('.start[data-vault="none"], .start .vault-state[aria-busy="false"] .vault-go, .start .recent, header.toolbar .bar-file').first()
   if (!await settled.waitFor({ timeout: 15000 }).then(() => true, () => false)) return
+  if (await page.locator('.start[data-vault="none"]').count()) {
+    await placeVault(page, password)
+    await page.locator('.start .vault-state[aria-busy="false"] .vault-go').waitFor()
+  }
   const button = vaultButton(page)
   if (!await button.count()) return
-  const setUp = /einrichten|Set up/.test(await button.textContent())
   await button.click()
-  await fillVaultDialog(page, setUp, password)
+  await vaultDialog(page).waitFor()
+  await fillVaultDialog(page, await vaultDialog(page).getByLabel(/^(Passwort wiederholen|Repeat password)$/).count() > 0, password)
 }
 export function keepVaultOpen(page) {
   for (const name of ['goto', 'reload']) {
@@ -276,6 +297,7 @@ export function keepVaultOpen(page) {
   }
   return page
 }
+/** With an edited document open: „Jetzt speichern“ asks for the vault and saves. */
 export async function setUpVault(page, password = VAULT_PASSWORD) {
   await vaultButton(page).click()
   const dialog = vaultDialog(page)
@@ -305,8 +327,8 @@ export const SAVE_DRAFT = 'Jetzt speichern'
 export const SAVING_DRAFT = 'Wird gespeichert …'
 /** „Jetzt speichern“; without an open vault it asks for one first (T39.1), and the smoke's password opens it. */
 export async function saveDraft(page) {
-  const closed = await page.locator('.draft-save-status .vault-open').count()
-  const setUp = closed && /einrichten/.test(await page.locator('.draft-save-status .vault-open').first().textContent())
+  const offer = page.locator('.draft-save-status .vault-open')
+  const closed = await offer.count(), setUp = closed && /speichern/i.test(await offer.first().textContent())
   await fileMenu(page, SAVE_DRAFT)
   if (closed) await fillVaultDialog(page, setUp)
 }

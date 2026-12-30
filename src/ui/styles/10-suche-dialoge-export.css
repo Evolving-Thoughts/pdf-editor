@@ -91,8 +91,9 @@
 .stamp-date input, .stamp-form input[type="text"] { font: inherit; padding: 4px 6px; box-sizing: border-box; width: 100%; }
 .stamp-form { display: grid; gap: 6px; }
 .stamp-colors { display: flex; gap: 6px; }
-.toolbar .stamp-colors button { width: 24px; height: 24px; min-width: 24px; padding: 0; border: 2px solid transparent; border-radius: 50%; }
+.toolbar .stamp-colors button { width: 24px; height: 24px; min-width: 24px; min-height: 24px; padding: 0; border: 2px solid transparent; border-radius: 50%; }
 .toolbar .stamp-colors button[aria-checked="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (pointer: coarse), (max-width: 640px) { .toolbar .stamp-colors button { width: 44px; height: 44px; border: 8px solid var(--bg); background-clip: padding-box; } .toolbar .stamp-colors button[aria-checked="true"] { outline-offset: -6px; } }
 .stamp-form .stamp-check { display: flex; gap: 6px; align-items: center; }
 .stamp-actions { display: flex; gap: 6px; justify-content: flex-end; }
 .ocr-dialog { width: 760px; }
@@ -216,6 +217,8 @@
    independently of the page list; no action is removed or hidden. */
 .page-manager-panel { width: clamp(340px, 32vw, 432px); padding: 10px; gap: 8px; }
 .page-manager-controls { max-height: calc(50% - 24px); min-height: 0; overscroll-behavior: contain; scrollbar-gutter: stable; }
+/* Three pages or fewer need no half of the panel: the actions take the room, so none hides below an edge. */
+@media (min-width: 701px) { .page-manager:not(.cropping) .page-manager-panel:not(:has(.page-manager-row:nth-child(4))) .page-manager-controls { max-height: max(calc(50% - 24px), calc(100% - 290px)); } }
 .page-manager h2 { margin-bottom: 8px; }
 .page-selection-count { box-sizing: border-box; padding: 6px 8px; margin: 0; line-height: 1.35; }
 .page-selection-tools { gap: 6px; }

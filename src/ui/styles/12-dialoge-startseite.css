@@ -182,8 +182,11 @@
 
 /* Touch screens cannot drop a file: the area is just the button. */
 @media (hover: none) and (pointer: coarse) {
-  .drop { height: auto; min-height: 0; padding: 0; border: 0; background: transparent; }
+  /* No pointer cursor and no target of its own: Chrome on Android marks the outermost pointer element on a tap, which lit both
+     buttons at once, and a tap in the gap between them opened the file picker. */
+  .drop { height: auto; min-height: 0; padding: 0; border: 0; background: transparent; cursor: auto; pointer-events: none; }
   .drop:hover { background: transparent; }
+  .drop .drop-button { pointer-events: auto; }
   .drop-icon, .drop-big, .drop-or { display: none; }
   .drop .drop-button { width: 100%; justify-content: center; height: 48px; }
 }
